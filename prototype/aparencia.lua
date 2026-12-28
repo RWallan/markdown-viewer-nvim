@@ -431,13 +431,68 @@ local function code_spans(b)
   return result
 end
 
+local code_wrap = true -- tecla w alterna entre quebrar e rolar
+
+-- Quebra uma linha de código sem perder espaços nem cores. Corta de preferência
+-- depois de um espaço; as continuações repetem o recuo e ganham "↪ ".
+local function wrap_code(spans, width)
+  local chars, text = {}, ""
+  for _, s in ipairs(spans) do
+    text = text .. s[1]
+    for _, ch in ipairs(vim.fn.split(s[1], "\\zs")) do
+      chars[#chars + 1] = { ch, s[2] }
+    end
+  end
+  if not code_wrap or dw(text) <= width then
+    return { spans }
+  end
+  local indent = math.min(#text:match("^ *") + 2, math.floor(width / 2))
+  local lines, i = {}, 1
+  while i <= #chars do
+    local prefix = #lines > 0 and { sp(indent), { "↪ ", "MarkdownViewerDim" } } or {}
+    local room = math.max(width - width_of(prefix), 1)
+    local w, last, space = 0, i - 1, nil
+    while last < #chars and w + dw(chars[last + 1][1]) <= room do
+      last = last + 1
+      w = w + dw(chars[last][1])
+      if chars[last][1] == " " and last - i > room / 2 then
+        space = last
+      end
+    end
+    if last < #chars and space then
+      last = space
+    end
+    last = math.max(last, i)
+    local line = prefix
+    for j = i, last do
+      local prev = line[#line]
+      if j > i and prev[2] == chars[j][2] then
+        prev[1] = prev[1] .. chars[j][1]
+      else
+        line[#line + 1] = { chars[j][1], chars[j][2] }
+      end
+    end
+    lines[#lines + 1] = line
+    i = last + 1
+  end
+  return lines
+end
+
+local function wrapped_code(b, width)
+  local lines = {}
+  for _, l in ipairs(code_spans(b)) do
+    vim.list_extend(lines, wrap_code(l, width))
+  end
+  return lines
+end
+
 V.codigo.A = function(b, width, out)
   local bg = "MarkdownViewerCodeBg"
   local border = "MarkdownViewerBorder"
   local top = { { "╭─", border }, { " " .. b.lang .. " ", "MarkdownViewerDim" } }
   top[#top + 1] = { ("─"):rep(width - width_of(top)), border }
   out(fill(top, width, bg))
-  for _, l in ipairs(code_spans(b)) do
+  for _, l in ipairs(wrapped_code(b, width - 4)) do
     out(fill(join({ sp(2) }, l), width, bg))
   end
   out(fill({}, width, bg))
@@ -448,7 +503,7 @@ V.codigo.B = function(b, _, out)
   if b.lang ~= "" then
     out({ bar, { b.lang, "MarkdownViewerDim" } })
   end
-  for _, l in ipairs(code_spans(b)) do
+  for _, l in ipairs(wrapped_code(b, width - 3)) do
     out(join({ bar }, l))
   end
 end
@@ -471,7 +526,7 @@ local function box(width, title, title_hl, border_hl, body, out)
 end
 
 V.codigo.C = function(b, width, out)
-  box(width, b.lang, "MarkdownViewerDim", "MarkdownViewerBorder", code_spans(b), out)
+  box(width, b.lang, "MarkdownViewerDim", "MarkdownViewerBorder", wrapped_code(b, width - 4), out)
 end
 
 -- Citações e alertas --------------------------------------------
@@ -799,7 +854,8 @@ local function render()
   for _, e in ipairs(ELEMENTS) do
     parts[#parts + 1] = ("%%#Comment#%s:%%#Normal#%s %%#Title#%s"):format(e.key, e.name, choice[e.id])
   end
-  vim.wo[preview_win][0].winbar = "%<%#Comment# 1-3 │ " .. table.concat(parts, "  ") .. " %*"
+  vim.wo[preview_win][0].winbar = "%<%#Comment# 1-3 │ " .. table.concat(parts, "  ")
+    .. "  %#Comment#w:%#Normal#Linha %#Title#" .. (code_wrap and "quebra" or "rola") .. " %*"
 end
 
 local function map(lhs, fn)
@@ -819,6 +875,10 @@ for _, e in ipairs(ELEMENTS) do
     render()
   end)
 end
+map("w", function()
+  code_wrap = not code_wrap
+  render()
+end)
 map("Q", function()
   vim.cmd("qa!")
 end)
