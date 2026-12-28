@@ -3,7 +3,7 @@
 --
 --   nvim prototype/exemplo.md -c 'luafile prototype/aparencia.lua'
 --
--- Escolhido: Tít A, Cód A (linha de borda com a linguagem, como em C), Cit A, Alerta A, Tab B, Margem A.
+-- Escolhido: Tít A, Cód C, Cit A, Alerta A, Tab B, Margem A.
 -- O parsing é um leitor de linhas ingênuo, suficiente só para o exemplo.
 
 local api = vim.api
@@ -18,7 +18,7 @@ local ELEMENTS = {
   { key = "b", id = "tabela", name = "Tab" },
   { key = "m", id = "margem", name = "Margem" },
 }
-local choice = { titulos = "A", codigo = "A", citacao = "A", alerta = "A", tabela = "B", margem = "A" }
+local choice = { titulos = "A", codigo = "C", citacao = "A", alerta = "A", tabela = "B", margem = "A" }
 
 local MARGINS = {
   A = { left = 2, right = 2 },
