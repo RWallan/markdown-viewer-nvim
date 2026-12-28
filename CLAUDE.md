@@ -30,3 +30,17 @@ Depois:
 
 - Rolagem sincronizada entre o arquivo e o preview.
 - Imagens, que dependem do suporte do terminal.
+
+## Agent skills
+
+### Issue tracker
+
+As issues e specs ficam no GitHub Issues de `RWallan/markdown-viewer-nvim`, via `gh` CLI. Veja `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Vocabulário padrão: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` e `wontfix`. Veja `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: um `GLOSSARY.md` e `docs/adr/` na raiz. Veja `docs/agents/domain.md`.
