@@ -16,14 +16,17 @@ Quando houver código, registre aqui os comandos de lint e teste (incluindo como
 
 - O preview é renderizado **dentro do Neovim**, não em um navegador. A aparência do VS Code é a referência, dentro do que o terminal permite.
 - O preview fica em um **split lateral**, como o "Open Preview to the Side" do VS Code: um buffer somente leitura com o texto já formatado, separado do buffer em edição. A formatação não é aplicada sobre o próprio buffer do arquivo. Isso permite esconder a sintaxe, desenhar tabelas e quebrar linhas livremente.
-- Lua puro, com o parsing feito pelos parsers Tree-sitter `markdown` e `markdown_inline`.
+- Lua puro, com o parsing feito pelos parsers Tree-sitter `markdown` e `markdown_inline`, que já vêm com o Neovim. Versão mínima: 0.12.
+- Toda dependência externa é **opcional**: tem um comportamento definido quando falta, aparece no `:checkhealth` e é documentada no README com motivo e instalação.
 
 ## Escopo
 
 Primeira versão:
 
 - Um comando para abrir e fechar o preview.
-- Títulos, ênfase, listas, citações, blocos de código, links e tabelas.
+- Títulos, ênfase, listas (inclusive de tarefas), citações, blocos de código, links e tabelas.
+- Alertas (`> [!NOTE]`).
+- Por último: matemática (`latex2text` e `utftex`) e Mermaid (`mermaid-ascii`), desenhados como texto.
 - Atualização enquanto o usuário digita.
 
 Depois:

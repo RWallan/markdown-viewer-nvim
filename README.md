@@ -15,8 +15,10 @@ A renderização acontece dentro do Neovim, sem navegador, e por isso a aparênc
 Primeira versão:
 
 - [ ] Comando para abrir e fechar o preview
-- [ ] Títulos, ênfase, listas, citações, blocos de código, links e tabelas
+- [ ] Títulos, ênfase, listas (inclusive de tarefas), citações, blocos de código, links e tabelas
+- [ ] Alertas (`> [!NOTE]`)
 - [ ] Atualização enquanto você digita
+- [ ] Fórmulas matemáticas e diagramas Mermaid, desenhados como texto
 
 Depois:
 
@@ -25,4 +27,17 @@ Depois:
 
 ## Implementação
 
-O plugin será escrito em Lua puro, usando os parsers Tree-sitter `markdown` e `markdown_inline`.
+O plugin será escrito em Lua puro, usando os parsers Tree-sitter `markdown` e `markdown_inline`, que já vêm com o Neovim. A versão mínima será a 0.12.
+
+### Dependências
+
+Nenhuma será obrigatória. Estas são opcionais:
+
+| Dependência | Para quê | Sem ela |
+| --- | --- | --- |
+| Parsers Tree-sitter de outras linguagens | Cores de sintaxe nos blocos de código | O bloco aparece sem cores de sintaxe |
+| [`latex2text`](https://github.com/phfaist/pylatexenc) | Fórmulas no meio do texto | A fórmula aparece em LaTeX |
+| [`utftex`](https://github.com/bartp5/libtexprintf) | Fórmulas em bloco, com frações empilhadas | Usa `latex2text`; sem os dois, aparece em LaTeX |
+| [`mermaid-ascii`](https://github.com/AlexanderGrooff/mermaid-ascii) | Fluxogramas e diagramas de sequência Mermaid | O diagrama aparece como bloco de código |
+
+As instruções de instalação entram junto com cada recurso.
