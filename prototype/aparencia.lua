@@ -3,7 +3,7 @@
 --
 --   nvim prototype/exemplo.md -c 'luafile prototype/aparencia.lua'
 --
--- Escolhido: Tít A, Cód A (linguagem à esquerda, como em C), Cit A, Alerta A, Tab B, Margem A.
+-- Escolhido: Tít A, Cód A (linha de borda com a linguagem, como em C), Cit A, Alerta A, Tab B, Margem A.
 -- O parsing é um leitor de linhas ingênuo, suficiente só para o exemplo.
 
 local api = vim.api
@@ -433,7 +433,10 @@ end
 
 V.codigo.A = function(b, width, out)
   local bg = "MarkdownViewerCodeBg"
-  out(fill({ sp(2), { b.lang, "MarkdownViewerDim" } }, width, bg))
+  local border = "MarkdownViewerBorder"
+  local top = { { "╭─", border }, { " " .. b.lang .. " ", "MarkdownViewerDim" } }
+  top[#top + 1] = { ("─"):rep(width - width_of(top)), border }
+  out(fill(top, width, bg))
   for _, l in ipairs(code_spans(b)) do
     out(fill(join({ sp(2) }, l), width, bg))
   end
