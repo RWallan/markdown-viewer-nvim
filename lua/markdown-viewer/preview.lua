@@ -7,30 +7,17 @@ local M = {}
 
 local namespace = vim.api.nvim_create_namespace("markdown-viewer")
 
----@class MarkdownViewer.Preview
----@field win integer
----@field buf integer
-
---- Há no máximo um Preview por aba.
----@type table<integer, MarkdownViewer.Preview>
-local previews = {}
-
----@return MarkdownViewer.Preview?
-local function current()
-  local tab = vim.api.nvim_get_current_tabpage()
-  local preview = previews[tab]
-  if
-    preview
-    and vim.api.nvim_win_is_valid(preview.win)
-    and vim.api.nvim_win_get_buf(preview.win) == preview.buf
-  then
-    return preview
-  end
-  previews[tab] = nil
+--- Janelas da aba atual que mostram um Preview. A busca é pelo buffer, e não por uma janela
+--- guardada, para alcançar também um split feito a partir dele ou movido para outra aba.
+---@return integer[]
+local function windows()
+  return vim.tbl_filter(function(win)
+    return vim.b[vim.api.nvim_win_get_buf(win)].markdown_viewer == true
+  end, vim.api.nvim_tabpage_list_wins(0))
 end
 
 function M.is_open()
-  return current() ~= nil
+  return #windows() > 0
 end
 
 ---@param buf integer
@@ -38,12 +25,12 @@ local function is_markdown(buf)
   return vim.list_contains(vim.split(vim.bo[buf].filetype, ".", { plain = true }), "markdown")
 end
 
----@param preview MarkdownViewer.Preview
+---@param win integer janela do Preview
 ---@param source integer buffer da Fonte
-local function draw(preview, source)
-  local width = vim.api.nvim_win_get_width(preview.win)
+local function draw(win, source)
+  local width = vim.api.nvim_win_get_width(win)
   local rendering = render.render(vim.api.nvim_buf_get_lines(source, 0, -1, false), width)
-  local buf = preview.buf
+  local buf = vim.api.nvim_win_get_buf(win)
 
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, rendering.lines)
@@ -71,6 +58,7 @@ local function create_buffer()
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = "markdownviewer"
+  vim.b[buf].markdown_viewer = true
 
   local close = config.options.keymaps.close
   if close then
@@ -117,7 +105,7 @@ end
 
 --- Abre o Preview do buffer atual, mantendo o cursor onde está.
 function M.open()
-  if current() then
+  if M.is_open() then
     return
   end
   local source = vim.api.nvim_get_current_buf()
@@ -127,23 +115,16 @@ function M.open()
   end
 
   highlights.setup()
-  local buf = create_buffer()
-  local preview = { buf = buf, win = create_window(buf, vim.api.nvim_get_current_win()) }
-  previews[vim.api.nvim_get_current_tabpage()] = preview
-  draw(preview, source)
+  draw(create_window(create_buffer(), vim.api.nvim_get_current_win()), source)
 end
 
 function M.close()
-  local preview = current()
-  if not preview then
-    return
-  end
-  previews[vim.api.nvim_get_current_tabpage()] = nil
-
-  -- o Neovim não fecha a última janela: ela passa a mostrar um buffer vazio
-  if not pcall(vim.api.nvim_win_close, preview.win, true) then
-    vim.api.nvim_set_option_value("winfixbuf", false, { scope = "local", win = preview.win })
-    vim.api.nvim_win_call(preview.win, vim.cmd.enew)
+  for _, win in ipairs(windows()) do
+    -- o Neovim não fecha a última janela: ela passa a mostrar um buffer vazio
+    if not pcall(vim.api.nvim_win_close, win, true) then
+      vim.api.nvim_set_option_value("winfixbuf", false, { scope = "local", win = win })
+      vim.api.nvim_win_call(win, vim.cmd.enew)
+    end
   end
 end
 

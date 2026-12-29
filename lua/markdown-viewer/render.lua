@@ -26,10 +26,10 @@ local RULES = { "━", "─" }
 --- Blocos de primeiro nível, na ordem. Seções são atravessadas.
 ---@param node TSNode
 ---@param out TSNode[]
-local function blocks(node, out)
+local function collect_blocks(node, out)
   for child in node:iter_children() do
     if child:type() == "section" then
-      blocks(child, out)
+      collect_blocks(child, out)
     else
       out[#out + 1] = child
     end
@@ -118,6 +118,25 @@ function M.render(source, width)
     end
   end
 
+  --- Texto corrido, a partir da linha `row` da Fonte, quebrado na largura do conteúdo.
+  ---@param content string[]
+  ---@param row integer
+  ---@param group? string
+  local function emit_wrapped(content, row, group)
+    local lines, origins = wrap.words(content, content_width)
+    for index, line in ipairs(lines) do
+      if group then
+        result.highlights[#result.highlights + 1] = {
+          line = #result.lines,
+          start_col = 0,
+          end_col = #line,
+          group = group,
+        }
+      end
+      emit(line, row + origins[index] - 1)
+    end
+  end
+
   --- Texto sem formatação própria: as linhas da Fonte como estão.
   local function plain(first, last)
     for row = first, last do
@@ -134,7 +153,7 @@ function M.render(source, width)
   local next_row = 0
 
   --- Linhas que o parser não pôs em nenhum bloco aparecem assim mesmo: nada some.
-  local function uncovered(stop)
+  local function emit_uncovered(stop)
     for row = next_row, stop - 1 do
       if source[row + 1]:match("%S") then
         separate(row)
@@ -143,42 +162,30 @@ function M.render(source, width)
     end
   end
 
-  for _, node in ipairs(blocks(root, {})) do
+  for _, node in ipairs(collect_blocks(root, {})) do
     local first, last = row_range(node, source)
     first = math.max(first, next_row)
     if last >= first then
-      uncovered(first)
+      emit_uncovered(first)
       local level = heading_level(node)
       separate(first, level)
 
       if level then
         local content, row = heading_content(node, text)
-        local lines, origins = wrap.words(content, content_width)
-        for index, line in ipairs(lines) do
-          result.highlights[#result.highlights + 1] = {
-            line = #result.lines,
-            start_col = 0,
-            end_col = #line,
-            group = "MarkdownViewerH" .. level,
-          }
-          emit(line, row + origins[index] - 1)
-        end
+        emit_wrapped(content, row, "MarkdownViewerH" .. level)
         if RULES[level] then
           local rule = RULES[level]:rep(content_width)
           emit("", first, { rule, "MarkdownViewerH" .. level .. "Rule" })
         end
       elseif node:type() == "paragraph" then
-        local lines, origins = wrap.words({ unpack(source, first + 1, last + 1) }, content_width)
-        for index, line in ipairs(lines) do
-          emit(line, first + origins[index] - 1)
-        end
+        emit_wrapped({ unpack(source, first + 1, last + 1) }, first)
       else
         plain(first, last)
       end
       next_row = last + 1
     end
   end
-  uncovered(#source)
+  emit_uncovered(#source)
 
   return result
 end

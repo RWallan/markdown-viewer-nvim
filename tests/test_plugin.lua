@@ -129,6 +129,27 @@ T["closing the Preview left as the only window does not fail"] = function()
   eq(windows()[1].filetype, "")
 end
 
+T["closing also closes a split made from the Preview"] = function()
+  markdown()
+  child.cmd("MarkdownViewer | wincmd l | split")
+  child.cmd("wincmd h | MarkdownViewer close")
+  eq(filetypes(), { "markdown" })
+end
+
+T["a Preview moved to another tab can still be closed there"] = function()
+  markdown()
+  child.cmd("MarkdownViewer | wincmd l | wincmd T")
+  child.type_keys("q")
+  eq(child.fn.tabpagenr("$"), 1)
+  eq(filetypes(), { "markdown" })
+end
+
+T["an empty close key is rejected by setup"] = function()
+  MiniTest.expect.error(function()
+    child.lua([[require("markdown-viewer").setup({ keymaps = { close = "" } })]])
+  end, "keymaps.close")
+end
+
 T["colors come from the colorscheme and follow it when it changes"] = function()
   local function colors()
     return child.lua([[

@@ -27,6 +27,9 @@ function M.setup(options)
   vim.validate("width", merged.width, function(value)
     return type(value) == "number" and value > 0
   end, "um número maior que zero")
+  vim.validate("keymaps.close", merged.keymaps.close, function(value)
+    return value == false or (type(value) == "string" and value ~= "")
+  end, "uma tecla ou `false`")
   M.options = merged
 end
 
