@@ -5,6 +5,112 @@ local function render(source, width)
   return require("markdown-viewer.render").render(source, width or 40)
 end
 
+--- The text of each highlighted range, by group, in reading order.
+local function highlighted(result)
+  local marks = vim.deepcopy(result.highlights)
+  table.sort(marks, function(left, right)
+    if left.line ~= right.line then
+      return left.line < right.line
+    end
+    return left.start_col < right.start_col
+  end)
+  local out = {}
+  for _, mark in ipairs(marks) do
+    local group = mark.group:gsub("^MarkdownViewer", "")
+    out[group] = out[group] or {}
+    table.insert(out[group], result.lines[mark.line + 1]:sub(mark.start_col + 1, mark.end_col))
+  end
+  return out
+end
+
+T["inline formatting loses its markers, combined too"] = function()
+  local result = render({ "**bold *both*** ~~gone~~ ~too~ __b__ _i_ `a *b*` ``x ` y``" }, 80)
+  eq(result.lines, { "bold both gone too b i a *b* x ` y" })
+  eq(highlighted(result), {
+    Bold = { "bold both", "b" },
+    Italic = { "both", "i" },
+    Strikethrough = { "gone", "too" },
+    Code = { "a *b*", "x ` y" },
+  })
+end
+
+T["formatting goes on when the line wraps or breaks in the middle of it"] = function()
+  local result = render({ "a **one two", "three** `four five`" }, 14)
+  eq(result.lines, { "a one two", "three four", "five" })
+  eq(highlighted(result), { Bold = { "one two", "three" }, Code = { "four", "five" } })
+  eq(result.map, { 1, 2, 2 })
+end
+
+T["headings are formatted too"] = function()
+  local result = render({ "### A **b** `c`" })
+  eq(result.lines, { "A b c" })
+  eq(highlighted(result), { H3 = { "A b c" }, Bold = { "b" }, Code = { "c" } })
+end
+
+T["escapes and entities show as the final character"] = function()
+  local result =
+    render({ "\\*not\\* \\a &amp; &copy; &#35; &#x22; &hearts; &nope; `\\* &amp;`" }, 80)
+  eq(result.lines, { '*not* \\a & © # " ♥ &nope; \\* &amp;' })
+end
+
+T["entities never put a control character in the Preview"] = function()
+  eq(render({ "a&#10;b&NewLine;c&Tab;d&#0;" }).lines, { "a b c d\u{FFFD}" })
+end
+
+T["soft line breaks join the lines and hard ones keep them apart"] = function()
+  local result = render({ "one  ", "two\\", "three", "four `a  ", "b`\\" })
+  eq(result.lines, { "one", "two", "three four a b\\" })
+  eq(result.map, { 1, 2, 3 })
+end
+
+T["a horizontal rule spans the content width as virtual text"] = function()
+  local result = render({ "a", "", "***", "b" }, 12)
+  eq(result.lines, { "a", "", "", "", "b" })
+  eq(
+    result.virtual[2],
+    { line = 2, chunks = { { "  " }, { "────────", "MarkdownViewerRule" } } }
+  )
+  eq(result.map, { 1, 3, 3, 4, 4 })
+end
+
+T["embedded HTML shows as dimmed text"] = function()
+  local result = render({ "<div>", "*x*", "</div>", "", "a <b>**c**</b> <!-- d -->" })
+  eq(result.lines, { "<div>", "*x*", "</div>", "", "a <b>c</b> <!-- d -->" })
+  eq(highlighted(result), {
+    Html = { "<div>", "*x*", "</div>", "<b>", "</b>", "<!-- d -->" },
+    Bold = { "c" },
+  })
+end
+
+T["front matter is hidden and the line map skips it"] = function()
+  for _, fence in ipairs({ "---", "+++" }) do
+    local result = render({ fence, "title: x", "", "tags: []", fence, "", "# One", "two" })
+    eq(result.lines, { "One", "", "", "two" })
+    eq(result.map, { 7, 7, 8, 8 })
+  end
+end
+
+T["front matter not closed yet stays visible"] = function()
+  local result = render({ "---", "title: x" }, 12)
+  eq(result.lines, { "", "", "title: x" })
+end
+
+T["syntax being typed stays visible"] = function()
+  for _, line in ipairs({
+    "**open",
+    "~~open",
+    "`open",
+    "a *b",
+    "&am",
+    "&#;",
+    "<span",
+    "end\\",
+    "$x",
+  }) do
+    eq({ render({ line }).lines }, { { line } })
+  end
+end
+
 T["paragraph wraps to the width minus the margins"] = function()
   local result = render({ "one two three four five" }, 14)
   eq(result.lines, { "one two", "three four", "five" })
@@ -77,6 +183,8 @@ T["empty and incomplete Sources render without error"] = function()
   eq(render({ "**open [link](" }).lines, { "**open [link](" })
   eq(render({ "> " }).lines, { "> " })
   eq(render({ "漢" }, 1).lines, { "漢" })
+  eq(render({ "a\\", "\\", "b" }).lines, { "a", "", "b" })
+  eq(render({ "` `" }).lines, {})
 end
 
 return T

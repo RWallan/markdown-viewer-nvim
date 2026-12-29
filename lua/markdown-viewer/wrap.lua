@@ -17,45 +17,71 @@ local function cut(text, width)
   return text:sub(1, bytes), text:sub(bytes + 1)
 end
 
---- Joins the words with one space and wraps between them. A word longer than a line is split.
----@param source string[] lines to join
----@param width integer
----@return string[] lines
----@return integer[] origins index in `source` of the line each result line starts at
-function M.words(source, width)
-  local lines, origins = {}, {}
-  local line, origin = "", 1
+---@class MarkdownViewer.Piece where a stretch of a wrapped line came from
+---@field from integer first byte in the text, 0-based
+---@field to integer exclusive
+---@field col integer byte where it starts in the line
 
-  local function push(value, from)
-    lines[#lines + 1] = value
-    origins[#origins + 1] = from
+---@class MarkdownViewer.Line
+---@field text string
+---@field row integer line of the text it starts at, 0-based
+---@field pieces MarkdownViewer.Piece[]
+
+--- Joins the words with one space and wraps between them. A word longer than a line is split.
+--- A "\r" forces a new line.
+---@param text string
+---@param width integer
+---@return MarkdownViewer.Line[]
+function M.words(text, width)
+  local lines = {}
+  ---@type MarkdownViewer.Line?
+  local line
+
+  local function push()
+    lines[#lines + 1] = line
+    line = nil
   end
 
-  for index, part in ipairs(source) do
-    for word in part:gmatch("%S+") do
-      if line ~= "" and width_of(line) + 1 + width_of(word) <= width then
-        line = line .. " " .. word
+  local function start(word, from, row)
+    line = { text = word, row = row, pieces = { { from = from, to = from + #word, col = 0 } } }
+  end
+
+  local row, seen = 0, 1
+  for at, word in text:gmatch("()(%S+)") do
+    local from = assert(tonumber(at)) - 1
+    for char in text:sub(seen, from):gmatch("[\r\n]") do
+      if char == "\n" then
+        row = row + 1
+      elseif line then
+        push()
       else
-        if line ~= "" then
-          push(line, origin)
-        end
-        while width_of(word) > width do
-          local head
-          head, word = cut(word, width)
-          if word == "" then
-            word = head
-            break
-          end
-          push(head, index)
-        end
-        line, origin = word, index
+        lines[#lines + 1] = { text = "", row = row, pieces = {} }
       end
     end
+    seen = from + 1
+    if line and width_of(line.text) + 1 + width_of(word) <= width then
+      line.pieces[#line.pieces + 1] = { from = from, to = from + #word, col = #line.text + 1 }
+      line.text = line.text .. " " .. word
+    else
+      if line then
+        push()
+      end
+      while width_of(word) > width do
+        local head, tail = cut(word, width)
+        if tail == "" then
+          break
+        end
+        start(head, from, row)
+        push()
+        word, from = tail, from + #head
+      end
+      start(word, from, row)
+    end
   end
-  if line ~= "" then
-    push(line, origin)
+  if line then
+    push()
   end
-  return lines, origins
+  return lines
 end
 
 local function expand_tabs(line)

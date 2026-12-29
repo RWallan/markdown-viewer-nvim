@@ -1,6 +1,16 @@
 --- `MarkdownViewer*` groups, derived from the colorscheme. Users may redefine them.
 local M = {}
 
+--- Groups that only follow one of the colorscheme.
+local LINKS = {
+  Bold = "@markup.strong",
+  Italic = "@markup.italic",
+  Strikethrough = "@markup.strikethrough",
+  Code = "@markup.raw.markdown_inline",
+  Html = "Comment",
+  Rule = "WinSeparator",
+}
+
 ---@param name string
 ---@param key "fg"|"bg"
 ---@return integer?
@@ -24,6 +34,10 @@ local function define()
   local normal_fg = color("Normal", "fg") or (dark and 0xffffff or 0x000000)
   -- transparent background: assume the extreme of `background`, only for blending
   local normal_bg = color("Normal", "bg") or (dark and 0x000000 or 0xffffff)
+
+  for name, link in pairs(LINKS) do
+    vim.api.nvim_set_hl(0, "MarkdownViewer" .. name, { link = link, default = true })
+  end
 
   for level = 1, 6 do
     local fg = color("@markup.heading." .. level .. ".markdown", "fg")
