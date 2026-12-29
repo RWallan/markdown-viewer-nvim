@@ -18,6 +18,11 @@ function M.close()
   preview.close()
 end
 
+--- Moves the cursor between the Source and the Preview.
+function M.toggle_focus()
+  preview.toggle_focus()
+end
+
 function M.toggle()
   if preview.is_open() then
     preview.close()

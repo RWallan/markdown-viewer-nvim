@@ -22,6 +22,13 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
   cmd = "MarkdownViewer",
   keys = {
     { "<leader>mp", "<cmd>MarkdownViewer<cr>", desc = "Toggle Markdown Preview" },
+    {
+      "<leader>mf",
+      function()
+        require("markdown-viewer").toggle_focus()
+      end,
+      desc = "Toggle focus between Source and Preview",
+    },
   },
   opts = {},
 }
@@ -43,9 +50,13 @@ To check the installation, run `:checkhealth markdown-viewer`.
 | `:MarkdownViewer open` | Opens the Preview |
 | `:MarkdownViewer close` | Closes the Preview |
 
+`require("markdown-viewer").toggle_focus()` moves the cursor to the Preview and back to the window you were editing the Markdown in.
+
 Inside the Preview, `q` closes it.
 
 The Preview follows what you type, saved or not, and wraps the text again when its window is resized. The text at its top stays there.
+
+There is at most one Preview per tab. It shows the Markdown buffer you are on, and keeps the last one while you are on any other buffer. It closes along with the window showing that Markdown, and `:q` in the last editing window quits as it would without a Preview.
 
 ## Configuration
 
