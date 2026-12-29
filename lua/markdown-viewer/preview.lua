@@ -55,6 +55,15 @@ local function editing_windows(tab)
 end
 
 ---@param wins integer[]
+---@param buf integer
+---@return integer[] wins those of `wins` showing `buf`
+local function showing(wins, buf)
+  return vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_buf(win) == buf
+  end, wins)
+end
+
+---@param wins integer[]
 local function close_windows(wins)
   for _, win in ipairs(wins) do
     -- Neovim cannot close the last window: it shows an empty buffer instead
@@ -169,9 +178,7 @@ end
 ---@param buf integer Preview buffer
 ---@param tab? integer the current one by default
 local function windows_of(buf, tab)
-  return vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_buf(win) == buf
-  end, preview_windows(tab))
+  return showing(preview_windows(tab), buf)
 end
 
 --- The buffer to edit after the Source was deleted: the last one used.
@@ -203,7 +210,7 @@ local function reopen_editing_window(preview_win)
   -- the Preview was alone and as wide as the tab
   local share = config.options.width
   share = share < 1 and math.floor(width * share) or share
-  vim.api.nvim_win_set_width(preview_win, math.max(math.floor(share), 1))
+  vim.api.nvim_win_set_config(preview_win, { width = math.max(math.floor(share), 1) })
 end
 
 --- Closes the Preview left without its Source window, or without any window to edit in.
@@ -236,10 +243,7 @@ local function close_orphan(session, closed)
       end
       return
     end
-    local source_shown = vim.iter(editing):any(function(win)
-      return vim.api.nvim_win_get_buf(win) == source
-    end)
-    if #editing == 0 or (was_source and not source_shown) then
+    if #editing == 0 or (was_source and #showing(editing, source) == 0) then
       close_windows(previews)
     end
   end)
@@ -284,7 +288,7 @@ local function yield_to_quit(session, schedule)
     end
     vim.bo[buf].bufhidden = "wipe"
     local win = create_window(buf, quitting)
-    vim.api.nvim_win_set_width(win, width)
+    vim.api.nvim_win_set_config(win, { width = width })
     vim.api.nvim_win_call(win, function()
       vim.fn.winrestview(view)
     end)
@@ -467,12 +471,10 @@ function M.toggle_focus()
   end
   local session = sessions[vim.api.nvim_win_get_buf(0)]
   local editing = editing_windows()
-  local showing = vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_buf(win) == session.source
-  end, editing)
+  local on_source = showing(editing, session.source)
   local last = session.source_win
-  local target = vim.list_contains(showing, last) and last
-    or showing[1]
+  local target = vim.list_contains(on_source, last) and last
+    or on_source[1]
     or (vim.list_contains(editing, last) and last or editing[1])
   if target then
     vim.api.nvim_set_current_win(target)
