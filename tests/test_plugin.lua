@@ -654,6 +654,42 @@ T["a refused quit gives the Preview back as it was"] = function()
   eq(preview_top(), "p20")
 end
 
+--- Answers the `:confirm quit` dialog of a modified Source. A headless Neovim only asks when
+--- a UI is attached.
+---@param answer string key pressed in the dialog
+---@return string path of the Source file
+local function confirm_quit(answer)
+  -- made here: the temporary directory of the child goes away with it
+  local path = vim.fn.tempname() .. ".md"
+  vim.fn.writefile({ "one" }, path)
+  child.cmd("edit " .. path .. " | MarkdownViewer")
+  child.type_keys("A", " two", "<Esc>")
+  child.api.nvim_ui_attach(80, 20, {})
+  child.api.nvim_input(":confirm quit<CR>")
+  local asked = vim.wait(5000, function()
+    return child.api.nvim_get_mode().mode == "r?"
+  end)
+  eq(asked, true)
+  -- time for the plugin to act while the question is still open
+  vim.uv.sleep(200)
+  pcall(child.api.nvim_input, answer)
+  return path
+end
+
+for answer, saved in pairs({ y = "one two", n = "one" }) do
+  T["answering a :confirm quit leaves Neovim: " .. answer] = function()
+    local path = confirm_quit(answer)
+    eq(vim.fn.jobwait({ child.job.id }, 5000)[1], 0)
+    eq(vim.fn.readfile(path), { saved })
+  end
+end
+
+T["cancelling a :confirm quit brings the Preview back"] = function()
+  confirm_quit("c")
+  vim.uv.sleep(300)
+  eq(filetypes(), { "markdown", "markdownviewer" })
+end
+
 T["closing the Preview with an update pending raises no error"] = function()
   markdown()
   child.cmd("MarkdownViewer")
