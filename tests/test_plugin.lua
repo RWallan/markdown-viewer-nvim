@@ -174,7 +174,8 @@ end
 T["checkhealth reports the Neovim version and the parsers"] = function()
   child.cmd("checkhealth markdown-viewer")
   local report = table.concat(child.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-  for _, expected in ipairs({ "Neovim 0.12", "markdown`", "markdown_inline`" }) do
+  local version = "Neovim " .. child.lua_get("tostring(vim.version())")
+  for _, expected in ipairs({ version, "markdown`", "markdown_inline`" }) do
     MiniTest.expect.no_equality(report:find(expected, 1, true), nil)
   end
   eq(report:find("ERROR"), nil)
