@@ -1,11 +1,14 @@
 --- Rendering: turns the Source text into the Preview content.
 --- It never touches windows or runs processes.
+local inline = require("markdown-viewer.inline")
 local wrap = require("markdown-viewer.wrap")
 
 local M = {}
 
 local MARGIN = 2
 local RULES = { "━", "─" }
+--- Front matter, hidden from the reader.
+local HIDDEN = { minus_metadata = true, plus_metadata = true }
 
 ---@class MarkdownViewer.Highlight
 ---@field line integer Preview line, 0-based
@@ -118,29 +121,75 @@ function M.render(source, width)
     end
   end
 
-  --- Running text starting at Source row `row`, wrapped to the content width.
+  --- Highlights a range of the next line to be emitted.
+  ---@param start_col integer
+  ---@param end_col integer
+  ---@param group string
+  local function add_highlight(start_col, end_col, group)
+    result.highlights[#result.highlights + 1] =
+      { line = #result.lines, start_col = start_col, end_col = end_col, group = group }
+  end
+
+  --- Highlights what the next line to be emitted has of `span`.
+  ---@param pieces MarkdownViewer.Piece[]
+  ---@param span MarkdownViewer.Span
+  local function highlight(pieces, span)
+    local start_col, end_col
+    for _, piece in ipairs(pieces) do
+      local first, last = math.max(span.start_col, piece.from), math.min(span.end_col, piece.to)
+      if first < last then
+        start_col = start_col or piece.col + first - piece.from
+        end_col = piece.col + last - piece.from
+      end
+    end
+    if start_col then
+      add_highlight(start_col, end_col, span.group)
+    end
+  end
+
+  --- Running text starting at Source row `row`, formatted and wrapped to the content width.
   ---@param content string[]
   ---@param row integer
-  ---@param group? string
-  local function emit_wrapped(content, row, group)
-    local lines, origins = wrap.words(content, content_width)
-    for index, line in ipairs(lines) do
-      if group then
-        result.highlights[#result.highlights + 1] = {
-          line = #result.lines,
-          start_col = 0,
-          end_col = #line,
-          group = group,
-        }
+  ---@param group? string of the whole text
+  local function emit_text(content, row, group)
+    local visible, spans = inline.format(table.concat(content, "\n"))
+    table.sort(spans, function(left, right)
+      return left.start_col < right.start_col
+    end)
+    if group then
+      -- first, so that the inline groups apply over it
+      table.insert(spans, 1, { start_col = 0, end_col = #visible, group = group })
+    end
+    -- the spans reaching the current line: the others are over or still to come
+    local open, following = {}, 1
+    for _, line in ipairs(wrap.words(visible, content_width)) do
+      local first, last = line.pieces[1], line.pieces[#line.pieces]
+      if first then
+        while spans[following] and spans[following].start_col < last.to do
+          open[#open + 1] = spans[following]
+          following = following + 1
+        end
+        open = vim.tbl_filter(function(span)
+          return span.end_col > first.from
+        end, open)
+        for _, span in ipairs(open) do
+          highlight(line.pieces, span)
+        end
       end
-      emit(line, row + origins[index] - 1)
+      emit(line.text, row + line.row)
     end
   end
 
   --- Content without formatting of its own: the Source lines as they are.
-  local function plain(first, last)
+  ---@param first integer
+  ---@param last integer
+  ---@param group? string
+  local function plain(first, last, group)
     for row = first, last do
       for _, line in ipairs(wrap.preserve(source[row + 1], content_width)) do
+        if group then
+          add_highlight(0, #line, group)
+        end
         emit(line, row)
       end
     end
@@ -165,20 +214,26 @@ function M.render(source, width)
   for _, node in ipairs(collect_blocks(root, {})) do
     local first, last = row_range(node, source)
     first = math.max(first, next_row)
-    if last >= first then
+    if HIDDEN[node:type()] then
+      next_row = last + 1
+    elseif last >= first then
       emit_uncovered(first)
       local level = heading_level(node)
       separate(first, level)
 
       if level then
         local content, row = heading_content(node, text)
-        emit_wrapped(content, row, "MarkdownViewerH" .. level)
+        emit_text(content, row, "MarkdownViewerH" .. level)
         if RULES[level] then
           local rule = RULES[level]:rep(content_width)
           emit("", first, { rule, "MarkdownViewerH" .. level .. "Rule" })
         end
       elseif node:type() == "paragraph" then
-        emit_wrapped({ unpack(source, first + 1, last + 1) }, first)
+        emit_text({ unpack(source, first + 1, last + 1) }, first)
+      elseif node:type() == "thematic_break" then
+        emit("", first, { ("─"):rep(content_width), "MarkdownViewerRule" })
+      elseif node:type() == "html_block" then
+        plain(first, last, "MarkdownViewerHtml")
       else
         plain(first, last)
       end
