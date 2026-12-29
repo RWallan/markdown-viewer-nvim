@@ -32,7 +32,8 @@ In `lua/markdown-viewer/`:
 
 - `render.lua`: the Rendering. Takes the Source lines and the width; returns lines, highlights, virtual text and the line map. Never touches windows or runs processes.
 - `wrap.lua`: wrapping by display width.
-- `preview.lua`: window, buffer, inner mappings, and applying what the Rendering returns.
+- `preview.lua`: window, buffer, inner mappings, following changes, and applying what the Rendering returns.
+- `position.lua`: keeps the reading position across Renderings, using the line map.
 - `highlights.lua`: the `MarkdownViewer*` groups.
 - `init.lua` and `config.lua`: public interface and options. The command is in `plugin/markdown-viewer.lua`.
 - `health.lua`: `:checkhealth`.

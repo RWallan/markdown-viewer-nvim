@@ -53,6 +53,19 @@ local function screen_row(row)
   )
 end
 
+local function preview_lines()
+  return windows()[2].lines
+end
+
+--- Waits past the delay of a pending update.
+local function settle()
+  vim.uv.sleep(250)
+end
+
+local function preview_tick()
+  return child.lua_get("vim.api.nvim_buf_get_changedtick(vim.fn.winbufnr(2))")
+end
+
 T[":MarkdownViewer opens the Preview on the right with half the width, then closes it"] = function()
   markdown()
   child.cmd("MarkdownViewer")
@@ -179,6 +192,148 @@ T["checkhealth reports the Neovim version and the parsers"] = function()
     MiniTest.expect.no_equality(report:find(expected, 1, true), nil)
   end
   eq(report:find("ERROR"), nil)
+end
+
+T["typing updates the Preview, unsaved, shortly after the last key"] = function()
+  markdown({ "one" })
+  child.cmd("MarkdownViewer")
+  child.type_keys("A", " two")
+  eq(preview_lines(), { "one" })
+  settle()
+  eq(preview_lines(), { "one two" })
+end
+
+T["changes in a row produce a single Rendering"] = function()
+  markdown({ "one" })
+  child.cmd("MarkdownViewer")
+  local before = preview_tick()
+  child.type_keys("A")
+  for _, key in ipairs({ " ", "t", "w", "o" }) do
+    child.type_keys(key)
+    vim.uv.sleep(20)
+  end
+  settle()
+  eq(preview_lines(), { "one two" })
+  eq(preview_tick(), before + 1)
+end
+
+T["undo, paste, reload and changes from elsewhere update the Preview"] = function()
+  local path = child.fn.tempname() .. ".md"
+  child.fn.writefile({ "one" }, path)
+  child.cmd("edit " .. path .. " | MarkdownViewer")
+  child.type_keys("yy", "p")
+  settle()
+  eq(preview_lines(), { "one one" })
+  child.type_keys("u")
+  settle()
+  eq(preview_lines(), { "one" })
+  local source = child.api.nvim_get_current_buf()
+  child.cmd("enew")
+  child.api.nvim_buf_set_lines(source, 0, -1, false, { "two" })
+  settle()
+  eq(preview_lines(), { "two" })
+  child.cmd("buffer! " .. source)
+  child.fn.writefile({ "three" }, path)
+  child.cmd("edit!")
+  settle()
+  eq(preview_lines(), { "three" })
+  child.type_keys("A", " four")
+  settle()
+  eq(preview_lines(), { "three four" })
+end
+
+T["resizing the Preview wraps the text again"] = function()
+  markdown({ "one two three four five six seven eight" })
+  child.cmd("MarkdownViewer")
+  eq(preview_lines(), { "one two three four five six seven", "eight" })
+  child.cmd("wincmd l | vertical resize 16 | wincmd h")
+  settle()
+  eq(preview_lines(), { "one two", "three four", "five six", "seven eight" })
+  child.o.columns = 120
+  child.cmd("wincmd =")
+  settle()
+  eq(preview_lines(), { "one two three four five six seven eight" })
+end
+
+--- Paragraphs "p1" to "p40", one blank line apart.
+local function paragraphs()
+  local lines = {}
+  for i = 1, 40 do
+    vim.list_extend(lines, { "p" .. i, "" })
+  end
+  return lines
+end
+
+--- Text at the top of the Preview.
+local function preview_top()
+  return child.lua_get(
+    [[vim.fn.getbufline(vim.fn.winbufnr(2), vim.fn.line("w0", vim.fn.win_getid(2)))[1] ]]
+  )
+end
+
+--- Scrolls the Preview until `text` is at its top, leaving the cursor in the Source.
+local function scroll_preview_to(text)
+  child.lua(
+    [[
+      local text = ...
+      vim.api.nvim_win_call(vim.fn.win_getid(2), function()
+        vim.fn.winrestview({ topline = vim.fn.search("^" .. text .. "$", "nw"), lnum = vim.fn.search("^" .. text .. "$", "nw") })
+      end)
+    ]],
+    { text }
+  )
+  eq(preview_top(), text)
+end
+
+T["the top of the Preview stays put while lines come and go above it"] = function()
+  markdown(paragraphs())
+  child.cmd("MarkdownViewer")
+  scroll_preview_to("p20")
+
+  child.api.nvim_buf_set_lines(0, 0, 0, false, { "new", "", "newer", "" })
+  settle()
+  eq(preview_top(), "p20")
+
+  child.type_keys("gg", "d9j")
+  settle()
+  eq(preview_top(), "p20")
+
+  child.type_keys("u")
+  settle()
+  eq(preview_top(), "p20")
+end
+
+T["a Preview at its first line stays there when text is added above"] = function()
+  markdown(paragraphs())
+  child.cmd("MarkdownViewer")
+  child.api.nvim_buf_set_lines(0, 0, 0, false, { "new", "" })
+  settle()
+  eq(preview_top(), "new")
+end
+
+T["the top of the Preview stays put when resizing changes the wrapping"] = function()
+  local lines = paragraphs()
+  for i = 1, 19, 2 do
+    lines[i] = ("word "):rep(12)
+  end
+  markdown(lines)
+  child.cmd("MarkdownViewer")
+  scroll_preview_to("p20")
+  child.cmd("wincmd l | vertical resize 20 | wincmd h")
+  settle()
+  eq(preview_top(), "p20")
+end
+
+T["closing the Preview with an update pending raises no error"] = function()
+  markdown()
+  child.cmd("MarkdownViewer")
+  child.type_keys("A", " more", "<Esc>")
+  child.cmd("MarkdownViewer close")
+  settle()
+  child.type_keys("A", " still", "<Esc>")
+  settle()
+  eq(child.v.errmsg, "")
+  eq(filetypes(), { "markdown" })
 end
 
 return T

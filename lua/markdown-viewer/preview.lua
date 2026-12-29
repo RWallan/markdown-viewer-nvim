@@ -1,11 +1,15 @@
 --- Preview: the window and read-only buffer that show the Rendering.
 local config = require("markdown-viewer.config")
 local highlights = require("markdown-viewer.highlights")
+local position = require("markdown-viewer.position")
 local render = require("markdown-viewer.render")
 
 local M = {}
 
 local namespace = vim.api.nvim_create_namespace("markdown-viewer")
+
+--- Time without changes before the Preview is rendered again, in milliseconds.
+local DEBOUNCE = 100
 
 --- Windows of the current tab showing a Preview. They are found by buffer, not by a stored
 --- window, so that splits of it and windows moved to another tab are reached too.
@@ -25,12 +29,28 @@ local function is_markdown(buf)
   return vim.list_contains(vim.split(vim.bo[buf].filetype, ".", { plain = true }), "markdown")
 end
 
----@param win integer Preview window
----@param source integer Source buffer
-local function draw(win, source)
-  local width = vim.api.nvim_win_get_width(win)
-  local rendering = render.render(vim.api.nvim_buf_get_lines(source, 0, -1, false), width)
-  local buf = vim.api.nvim_win_get_buf(win)
+---@class MarkdownViewer.Session what a Preview buffer is showing
+---@field buf integer Preview buffer
+---@field source integer Source buffer
+---@field width? integer width of the last Rendering
+---@field map integer[] line map of the last Rendering, kept up to date with the Source
+
+---@param session MarkdownViewer.Session
+local function draw(session)
+  local buf, source = session.buf, session.source
+  -- splits of the Preview share its content; the first window sets the width
+  local windows_of_buf = vim.fn.win_findbuf(buf)
+  local width = vim.api.nvim_win_get_width(windows_of_buf[1])
+  local lines = vim.api.nvim_buf_get_lines(source, 0, -1, false)
+  local rendering = render.render(lines, width)
+
+  local positions = {}
+  if session.width then
+    for _, win in ipairs(windows_of_buf) do
+      positions[win] = position.save(win, session.map)
+    end
+  end
+  session.width, session.map = width, rendering.map
 
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, rendering.lines)
@@ -50,6 +70,79 @@ local function draw(win, source)
       right_gravity = false,
     })
   end
+
+  for win, saved in pairs(positions) do
+    position.restore(win, saved, rendering.map, lines)
+  end
+end
+
+--- Renders again whenever the Source or the width changes, until the Preview buffer is gone.
+---@param session MarkdownViewer.Session
+local function follow(session)
+  local buf, source = session.buf, session.source
+  local timer = assert(vim.uv.new_timer())
+
+  local function update()
+    local shown = vim.api.nvim_buf_is_valid(buf) and #vim.fn.win_findbuf(buf) > 0
+    if shown and vim.api.nvim_buf_is_loaded(source) then
+      draw(session)
+    end
+  end
+
+  --- Restarts the wait: changes in a row end in a single Rendering.
+  local function schedule()
+    if not vim.api.nvim_buf_is_valid(buf) then
+      return true -- detaches from the Source
+    end
+    timer:start(DEBOUNCE, 0, vim.schedule_wrap(update))
+  end
+
+  local attached = false
+  local function attach()
+    if not attached then
+      attached = vim.api.nvim_buf_attach(source, false, {
+        on_lines = function(_, _, _, first, last, new_last)
+          position.shift(session.map, first, last, new_last)
+          return schedule()
+        end,
+        on_reload = schedule,
+        on_detach = function()
+          attached = false
+        end,
+      })
+    end
+  end
+  attach()
+
+  local group = vim.api.nvim_create_augroup("markdown-viewer.preview." .. buf, {})
+  -- `:edit!` detaches from the buffer it reloads
+  vim.api.nvim_create_autocmd("BufReadPost", {
+    group = group,
+    buffer = source,
+    callback = function()
+      attach()
+      schedule()
+    end,
+  })
+  vim.api.nvim_create_autocmd("WinResized", {
+    group = group,
+    callback = function()
+      local win = vim.fn.win_findbuf(buf)[1]
+      if win and vim.api.nvim_win_get_width(win) ~= session.width then
+        schedule()
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    buffer = buf,
+    once = true,
+    callback = function()
+      timer:stop()
+      timer:close()
+      vim.api.nvim_del_augroup_by_id(group)
+    end,
+  })
 end
 
 ---@return integer buf
@@ -57,6 +150,7 @@ local function create_buffer()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].modifiable = false
+  vim.bo[buf].undolevels = -1
   vim.bo[buf].filetype = "markdownviewer"
   vim.b[buf].markdown_viewer = true
 
@@ -115,7 +209,11 @@ function M.open()
   end
 
   highlights.setup()
-  draw(create_window(create_buffer(), vim.api.nvim_get_current_win()), source)
+  local buf = create_buffer()
+  create_window(buf, vim.api.nvim_get_current_win())
+  local session = { buf = buf, source = source, map = {} }
+  draw(session)
+  follow(session)
 end
 
 function M.close()

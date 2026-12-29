@@ -2,7 +2,7 @@
 
 A Neovim plugin to view Markdown files like the VS Code preview does, without leaving the editor.
 
-> **Status:** in development. The Preview already opens and closes, with formatted headings and paragraphs; the rest of Markdown still shows as plain text.
+> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings and paragraphs; the rest of Markdown still shows as plain text.
 
 ## How it works
 
@@ -45,7 +45,7 @@ To check the installation, run `:checkhealth markdown-viewer`.
 
 Inside the Preview, `q` closes it.
 
-For now the Preview shows the content as it was when opened. To update it, close it and open it again.
+The Preview follows what you type, saved or not, and wraps the text again when its window is resized. The text at its top stays there.
 
 ## Configuration
 
@@ -82,7 +82,7 @@ First version:
 - [x] Command to open and close the Preview
 - [ ] Headings, emphasis, lists (task lists included), quotes, code blocks, links and tables
 - [ ] Alerts (`> [!NOTE]`)
-- [ ] Updating as you type
+- [x] Updating as you type
 - [ ] Math formulas and Mermaid diagrams, drawn as text
 
 Later:
