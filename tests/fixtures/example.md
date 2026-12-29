@@ -7,6 +7,18 @@ tags: [markdown, neovim]
 
 This paragraph is long on purpose, to show wrapping at the window width. It has **bold**, *italic*, `inline code` and a [link to the documentation](https://neovim.io/doc/) in the middle of the sentence, and then it goes on a while longer until it takes several lines of the Preview.
 
+## Inline text
+
+~~Struck out~~ text, ***bold italic*** and a **bold stretch long enough to wrap, so that the style has to go on in the following line**.
+
+Escapes: \*not italic\* and \# hash. Entities: &amp; &copy; &hearts; &#35; and &nope;
+
+A soft break joins the lines,
+a backslash forces one\
+and this comes after it.
+
+Inline <kbd>HTML</kbd>. Still being typed: **open, `open, ~~open and <span
+
 ## Lists
 
 - First item, with enough text to wrap and show that the indent is kept on the following lines of the same entry.
