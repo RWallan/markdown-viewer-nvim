@@ -8,9 +8,34 @@ Plugin para Neovim que permite visualizar arquivos Markdown no estilo do preview
 
 ## Estado atual
 
-Fase de documentação: o repositório ainda não tem código, commits nem ferramentas de build, lint ou teste. Não implemente o plugin sem um pedido explícito do usuário.
+A primeira versão está em desenvolvimento, um ticket por vez (spec na issue #1).
 
-Quando houver código, registre aqui os comandos de lint e teste (incluindo como rodar um único teste) e a visão geral da arquitetura.
+## Comandos
+
+```sh
+make test                              # todos os testes
+make test FILE=tests/test_render.lua   # um arquivo
+make test FILTER="double%-width"       # um teste, por padrão Lua sobre o nome
+make lint                              # stylua --check
+make format                            # stylua
+make typecheck                         # lua-language-server --check
+make check                             # lint, typecheck e test
+```
+
+A variável do binário é `NVIM_BIN` (`$NVIM` já é usada pelo terminal do Neovim).
+
+## Arquitetura
+
+Em `lua/markdown-viewer/`:
+
+- `render.lua`: a Renderização. Recebe as linhas da Fonte e a largura e devolve linhas, destaques, texto virtual e o mapa de linhas. Não toca em janelas nem executa processos.
+- `wrap.lua`: quebra de texto por largura de exibição.
+- `preview.lua`: janela, buffer, atalhos internos e aplicação do que a Renderização devolve.
+- `highlights.lua`: grupos `MarkdownViewer*`.
+- `init.lua` e `config.lua`: interface pública e opções. O comando fica em `plugin/markdown-viewer.lua`.
+- `health.lua`: `:checkhealth`.
+
+Os testes ficam em dois pontos: a Renderização (`tests/test_render.lua`, a maioria) e o plugin em um Neovim filho (`tests/test_plugin.lua`).
 
 ## Decisões de design
 
