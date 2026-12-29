@@ -1,9 +1,9 @@
 local M = {}
 
 ---@class MarkdownViewer.Config
----@field position "right"|"left" lado em que o Preview abre
----@field width number fração da janela da Fonte, se menor que 1; senão, número de colunas
----@field keymaps MarkdownViewer.Keymaps atalhos internos do Preview; `false` desativa um deles
+---@field position "right"|"left" side the Preview opens on
+---@field width number fraction of the Source window if below 1; otherwise a number of columns
+---@field keymaps MarkdownViewer.Keymaps mappings inside the Preview; `false` disables one
 
 ---@class MarkdownViewer.Keymaps
 ---@field close string|false
@@ -23,13 +23,13 @@ function M.setup(options)
   local merged = vim.tbl_deep_extend("force", vim.deepcopy(defaults), options or {})
   vim.validate("position", merged.position, function(value)
     return value == "right" or value == "left"
-  end, '"right" ou "left"')
+  end, '"right" or "left"')
   vim.validate("width", merged.width, function(value)
     return type(value) == "number" and value > 0
-  end, "um número maior que zero")
+  end, "a number greater than zero")
   vim.validate("keymaps.close", merged.keymaps.close, function(value)
     return value == false or (type(value) == "string" and value ~= "")
-  end, "uma tecla ou `false`")
+  end, "a key or `false`")
   M.options = merged
 end
 

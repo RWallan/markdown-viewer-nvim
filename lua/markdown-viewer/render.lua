@@ -1,5 +1,5 @@
---- Renderização: transforma o texto da Fonte no conteúdo do Preview.
---- Não toca em janelas nem executa processos.
+--- Rendering: turns the Source text into the Preview content.
+--- It never touches windows or runs processes.
 local wrap = require("markdown-viewer.wrap")
 
 local M = {}
@@ -8,22 +8,22 @@ local MARGIN = 2
 local RULES = { "━", "─" }
 
 ---@class MarkdownViewer.Highlight
----@field line integer linha do Preview, a partir de 0
----@field start_col integer em bytes
----@field end_col integer em bytes
+---@field line integer Preview line, 0-based
+---@field start_col integer in bytes
+---@field end_col integer in bytes
 ---@field group string
 
----@class MarkdownViewer.VirtualText texto virtual no começo de uma linha
----@field line integer linha do Preview, a partir de 0
----@field chunks string[][] pares de texto e grupo, como em `virt_text`
+---@class MarkdownViewer.VirtualText virtual text at the start of a line
+---@field line integer Preview line, 0-based
+---@field chunks string[][] text and highlight group pairs, as in `virt_text`
 
 ---@class MarkdownViewer.Rendering
 ---@field lines string[]
 ---@field highlights MarkdownViewer.Highlight[]
 ---@field virtual MarkdownViewer.VirtualText[]
----@field map integer[] para cada linha do Preview, a linha da Fonte de onde ela veio (a partir de 1)
+---@field map integer[] for each Preview line, the Source line it came from (1-based)
 
---- Blocos de primeiro nível, na ordem. Seções são atravessadas.
+--- Top-level blocks, in order. Sections are traversed.
 ---@param node TSNode
 ---@param out TSNode[]
 local function collect_blocks(node, out)
@@ -53,7 +53,7 @@ local function heading_level(node)
   end
 end
 
---- Linhas da Fonte, a partir de 0 e inclusive, ocupadas por um bloco, sem as vazias no fim.
+--- Source rows (0-based, inclusive) taken by a block, without trailing blank ones.
 ---@param node TSNode
 ---@param source string[]
 local function row_range(node, source)
@@ -68,7 +68,7 @@ local function row_range(node, source)
   return first, last
 end
 
---- Linhas do conteúdo de um título e a linha da Fonte (a partir de 0) da primeira.
+--- Content lines of a heading and the Source row (0-based) of the first one.
 ---@param node TSNode
 ---@param text string
 ---@return string[] lines
@@ -80,24 +80,24 @@ local function heading_content(node, text)
   end
   local value = vim.treesitter.get_node_text(content, text)
   if node:type() == "atx_heading" then
-    -- sequência de fechamento: `## Título ##`
+    -- closing sequence: `## Title ##`
     value = vim.trim(value):gsub("^#+$", ""):gsub("%s+#+$", "")
   end
   return vim.split(value, "\n", { plain = true, trimempty = true }), (content:range())
 end
 
----@param source string[] linhas da Fonte
----@param width integer largura disponível no Preview, incluindo a margem
+---@param source string[] Source lines
+---@param width integer width available in the Preview, margin included
 ---@return MarkdownViewer.Rendering
 function M.render(source, width)
   local content_width = math.max(width - 2 * MARGIN, 1)
   ---@type MarkdownViewer.Rendering
   local result = { lines = {}, highlights = {}, virtual = {}, map = {} }
 
-  --- Acrescenta uma linha; `row` é a linha da Fonte, a partir de 0.
+  --- Appends a line; `row` is the Source row, 0-based.
   ---@param line string
   ---@param row integer
-  ---@param decoration? string[] texto virtual depois da margem
+  ---@param decoration? string[] virtual text after the margin
   local function emit(line, row, decoration)
     local index = #result.lines
     result.lines[index + 1] = line
@@ -118,7 +118,7 @@ function M.render(source, width)
     end
   end
 
-  --- Texto corrido, a partir da linha `row` da Fonte, quebrado na largura do conteúdo.
+  --- Running text starting at Source row `row`, wrapped to the content width.
   ---@param content string[]
   ---@param row integer
   ---@param group? string
@@ -137,7 +137,7 @@ function M.render(source, width)
     end
   end
 
-  --- Texto sem formatação própria: as linhas da Fonte como estão.
+  --- Content without formatting of its own: the Source lines as they are.
   local function plain(first, last)
     for row = first, last do
       for _, line in ipairs(wrap.preserve(source[row + 1], content_width)) do
@@ -146,13 +146,13 @@ function M.render(source, width)
     end
   end
 
-  -- a quebra final é necessária para o parser reconhecer blocos na última linha
+  -- the parser needs the final newline to recognize blocks on the last line
   local text = table.concat(source, "\n") .. "\n"
   local root = vim.treesitter.get_string_parser(text, "markdown"):parse()[1]:root()
 
   local next_row = 0
 
-  --- Linhas que o parser não pôs em nenhum bloco aparecem assim mesmo: nada some.
+  --- Lines the parser put in no block still show up: nothing gets lost.
   local function emit_uncovered(stop)
     for row = next_row, stop - 1 do
       if source[row + 1]:match("%S") then

@@ -1,11 +1,11 @@
---- Interface pública do plugin.
+--- Public interface of the plugin.
 local config = require("markdown-viewer.config")
 local preview = require("markdown-viewer.preview")
 
 local M = {}
 
---- Opcional: sem chamá-la, valem os padrões.
----@param options? table veja `MarkdownViewer.Config`
+--- Optional: the defaults apply when it is not called.
+---@param options? table see `MarkdownViewer.Config`
 function M.setup(options)
   config.setup(options)
 end

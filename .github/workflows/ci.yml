@@ -34,7 +34,7 @@ jobs:
         with:
           neovim: true
           version: stable
-      - name: Instalar stylua e lua-language-server
+      - name: Install stylua and lua-language-server
         run: |
           mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/luals"
           curl -fsSL -o "$RUNNER_TEMP/stylua.zip" \

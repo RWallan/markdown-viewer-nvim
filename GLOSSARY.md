@@ -1,17 +1,17 @@
 # Markdown Viewer
 
-Visualização de Markdown dentro do Neovim, ao lado do texto em edição, no estilo do preview do VS Code.
+Viewing Markdown inside Neovim, next to the text being edited, like the VS Code preview does.
 
 ## Language
 
-**Fonte**:
-O buffer Markdown em edição, incluindo o que ainda não foi salvo.
-_Avoid_: Original, arquivo
+**Source**:
+The Markdown buffer being edited, unsaved changes included. Called _Fonte_ in issues #1–#13.
+_Avoid_: Original, file
 
 **Preview**:
-O buffer somente leitura que mostra a Fonte já formatada. Há no máximo um por aba, e ele acompanha a Fonte ativa.
-_Avoid_: Visualização, viewer
+The read-only buffer that shows the formatted Source. There is at most one per tab, and it follows the active Source.
+_Avoid_: Visualization, viewer
 
-**Renderização**:
-A transformação do conteúdo da Fonte no conteúdo do Preview.
-_Avoid_: Conversão, formatação
+**Rendering**:
+The transformation of the Source content into the Preview content. Called _Renderização_ in issues #1–#13.
+_Avoid_: Conversion, formatting

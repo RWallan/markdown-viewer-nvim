@@ -15,10 +15,10 @@ local T = MiniTest.new_set({
 
 local function markdown(lines)
   child.cmd("enew | setfiletype markdown")
-  child.api.nvim_buf_set_lines(0, 0, -1, false, lines or { "# Título", "", "Um parágrafo." })
+  child.api.nvim_buf_set_lines(0, 0, -1, false, lines or { "# Title", "", "A paragraph." })
 end
 
---- As janelas na ordem em que aparecem na tela.
+--- The windows in the order they show on screen.
 local function windows()
   return child.lua([[
     return vim.tbl_map(function(win)
@@ -60,8 +60,8 @@ T[":MarkdownViewer opens the Preview on the right with half the width, then clos
   eq(filetypes(), { "markdown", "markdownviewer" })
   eq(wins[1].current, true)
   eq(wins[2].width, 40)
-  eq(wins[2].lines, { "Título", "", "", "Um parágrafo." })
-  eq(screen_row(1):find("│  Título", 1, true) ~= nil, true)
+  eq(wins[2].lines, { "Title", "", "", "A paragraph." })
+  eq(screen_row(1):find("│  Title", 1, true) ~= nil, true)
   eq(screen_row(2):find("│  " .. ("━"):rep(36) .. "  ", 1, true) ~= nil, true)
 
   child.cmd("MarkdownViewer")
@@ -84,7 +84,7 @@ T["the Preview is read-only and copying it leaves out margin and rules"] = funct
   child.cmd("MarkdownViewer | wincmd l")
   eq(child.bo.modifiable, false)
   child.cmd("%yank")
-  eq(child.fn.getreg('"'), "Título\n\n\nUm parágrafo.\n")
+  eq(child.fn.getreg('"'), "Title\n\n\nA paragraph.\n")
 end
 
 T["side and width are configurable"] = function()
@@ -106,7 +106,7 @@ end
 T["q closes the Preview and has a description"] = function()
   markdown()
   child.cmd("MarkdownViewer | wincmd l")
-  eq(child.lua_get([[vim.fn.maparg("q", "n", false, true).desc]]), "Fechar o Preview")
+  eq(child.lua_get([[vim.fn.maparg("q", "n", false, true).desc]]), "Close the Preview")
   child.type_keys("q")
   eq(filetypes(), { "markdown" })
 end

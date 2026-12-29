@@ -1,4 +1,4 @@
---- Preview: a janela e o buffer somente leitura que mostram a Renderização.
+--- Preview: the window and read-only buffer that show the Rendering.
 local config = require("markdown-viewer.config")
 local highlights = require("markdown-viewer.highlights")
 local render = require("markdown-viewer.render")
@@ -7,8 +7,8 @@ local M = {}
 
 local namespace = vim.api.nvim_create_namespace("markdown-viewer")
 
---- Janelas da aba atual que mostram um Preview. A busca é pelo buffer, e não por uma janela
---- guardada, para alcançar também um split feito a partir dele ou movido para outra aba.
+--- Windows of the current tab showing a Preview. They are found by buffer, not by a stored
+--- window, so that splits of it and windows moved to another tab are reached too.
 ---@return integer[]
 local function windows()
   return vim.tbl_filter(function(win)
@@ -25,8 +25,8 @@ local function is_markdown(buf)
   return vim.list_contains(vim.split(vim.bo[buf].filetype, ".", { plain = true }), "markdown")
 end
 
----@param win integer janela do Preview
----@param source integer buffer da Fonte
+---@param win integer Preview window
+---@param source integer Source buffer
 local function draw(win, source)
   local width = vim.api.nvim_win_get_width(win)
   local rendering = render.render(vim.api.nvim_buf_get_lines(source, 0, -1, false), width)
@@ -62,7 +62,7 @@ local function create_buffer()
 
   local close = config.options.keymaps.close
   if close then
-    vim.keymap.set("n", close, M.close, { buffer = buf, nowait = true, desc = "Fechar o Preview" })
+    vim.keymap.set("n", close, M.close, { buffer = buf, nowait = true, desc = "Close the Preview" })
   end
   return buf
 end
@@ -75,7 +75,7 @@ local function create_window(buf, source_win)
   if width < 1 then
     width = vim.api.nvim_win_get_width(source_win) * width
   end
-  -- uma janela flutuante não pode ser dividida; nesse caso o Preview ocupa a lateral da aba
+  -- a floating window cannot be split; the Preview then takes a side of the tab
   local floating = vim.api.nvim_win_get_config(source_win).relative ~= ""
   local win = vim.api.nvim_open_win(buf, false, {
     split = config.options.position,
@@ -103,14 +103,14 @@ local function create_window(buf, source_win)
   return win
 end
 
---- Abre o Preview do buffer atual, mantendo o cursor onde está.
+--- Opens the Preview of the current buffer, leaving the cursor where it is.
 function M.open()
   if M.is_open() then
     return
   end
   local source = vim.api.nvim_get_current_buf()
   if not is_markdown(source) then
-    vim.notify("MarkdownViewer: o buffer atual não é Markdown", vim.log.levels.WARN)
+    vim.notify("MarkdownViewer: the current buffer is not Markdown", vim.log.levels.WARN)
     return
   end
 
@@ -120,7 +120,7 @@ end
 
 function M.close()
   for _, win in ipairs(windows()) do
-    -- o Neovim não fecha a última janela: ela passa a mostrar um buffer vazio
+    -- Neovim cannot close the last window: it shows an empty buffer instead
     if not pcall(vim.api.nvim_win_close, win, true) then
       vim.api.nvim_set_option_value("winfixbuf", false, { scope = "local", win = win })
       vim.api.nvim_win_call(win, vim.cmd.enew)

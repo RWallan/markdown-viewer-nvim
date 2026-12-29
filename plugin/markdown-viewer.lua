@@ -12,12 +12,12 @@ vim.api.nvim_create_user_command("MarkdownViewer", function(args)
   elseif vim.tbl_contains(actions, args.args) then
     viewer[args.args]()
   else
-    vim.notify("MarkdownViewer: ação desconhecida: " .. args.args, vim.log.levels.ERROR)
+    vim.notify("MarkdownViewer: unknown action: " .. args.args, vim.log.levels.ERROR)
   end
 end, {
   nargs = "?",
   bar = true,
-  desc = "Abrir ou fechar o Preview de Markdown",
+  desc = "Open or close the Markdown Preview",
   complete = function(lead)
     return vim.tbl_filter(function(action)
       return vim.startswith(action, lead)
