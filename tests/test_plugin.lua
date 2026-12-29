@@ -277,7 +277,8 @@ local function scroll_preview_to(text)
     [[
       local text = ...
       vim.api.nvim_win_call(vim.fn.win_getid(2), function()
-        vim.fn.winrestview({ topline = vim.fn.search("^" .. text .. "$", "nw"), lnum = vim.fn.search("^" .. text .. "$", "nw") })
+        local line = vim.fn.search("^" .. text .. "$", "nw")
+        vim.fn.winrestview({ topline = line, lnum = line })
       end)
     ]],
     { text }
@@ -299,6 +300,41 @@ T["the top of the Preview stays put while lines come and go above it"] = functio
   eq(preview_top(), "p20")
 
   child.type_keys("u")
+  settle()
+  eq(preview_top(), "p20")
+end
+
+T["the top of the Preview stays put when the whole Source is rewritten"] = function()
+  local path = child.fn.tempname() .. ".md"
+  local lines = paragraphs()
+  child.fn.writefile(lines, path)
+  child.cmd("edit " .. path .. " | MarkdownViewer")
+  scroll_preview_to("p20")
+
+  child.cmd("%!cat")
+  settle()
+  eq(preview_top(), "p20")
+
+  local function with_more_above(count)
+    local new = {}
+    for i = 1, count do
+      vim.list_extend(new, { "added " .. i, "" })
+    end
+    return vim.list_extend(new, lines)
+  end
+
+  child.api.nvim_buf_set_lines(0, 0, -1, false, with_more_above(2))
+  settle()
+  eq(preview_top(), "p20")
+
+  child.fn.writefile(with_more_above(5), path)
+  child.cmd("edit!")
+  settle()
+  eq(preview_top(), "p20")
+
+  child.o.autoread = true
+  child.fn.writefile(with_more_above(9), path)
+  child.cmd("checktime")
   settle()
   eq(preview_top(), "p20")
 end

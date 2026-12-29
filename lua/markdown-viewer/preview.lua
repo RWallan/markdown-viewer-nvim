@@ -33,24 +33,32 @@ end
 ---@field buf integer Preview buffer
 ---@field source integer Source buffer
 ---@field width? integer width of the last Rendering
----@field map integer[] line map of the last Rendering, kept up to date with the Source
+---@field lines? string[] Source lines of the last Rendering
+---@field map? integer[] line map of the last Rendering
+
+--- Width to render at. Splits of the Preview share its content; the first window decides.
+---@param buf integer Preview buffer
+---@return integer? width `nil` when no window shows it
+local function width_of(buf)
+  local win = vim.fn.win_findbuf(buf)[1]
+  return win and vim.api.nvim_win_get_width(win)
+end
 
 ---@param session MarkdownViewer.Session
 local function draw(session)
   local buf, source = session.buf, session.source
-  -- splits of the Preview share its content; the first window sets the width
-  local windows_of_buf = vim.fn.win_findbuf(buf)
-  local width = vim.api.nvim_win_get_width(windows_of_buf[1])
+  local width = assert(width_of(buf))
   local lines = vim.api.nvim_buf_get_lines(source, 0, -1, false)
   local rendering = render.render(lines, width)
 
   local positions = {}
-  if session.width then
-    for _, win in ipairs(windows_of_buf) do
+  if session.map then
+    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
       positions[win] = position.save(win, session.map)
     end
   end
-  session.width, session.map = width, rendering.map
+  local previous = session.lines
+  session.width, session.lines, session.map = width, lines, rendering.map
 
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, rendering.lines)
@@ -72,7 +80,8 @@ local function draw(session)
   end
 
   for win, saved in pairs(positions) do
-    position.restore(win, saved, rendering.map, lines)
+    ---@cast previous string[] set whenever a position was saved
+    position.restore(win, saved, rendering.map, previous, lines)
   end
 end
 
@@ -83,7 +92,7 @@ local function follow(session)
   local timer = assert(vim.uv.new_timer())
 
   local function update()
-    local shown = vim.api.nvim_buf_is_valid(buf) and #vim.fn.win_findbuf(buf) > 0
+    local shown = vim.api.nvim_buf_is_valid(buf) and width_of(buf) ~= nil
     if shown and vim.api.nvim_buf_is_loaded(source) then
       draw(session)
     end
@@ -101,10 +110,7 @@ local function follow(session)
   local function attach()
     if not attached then
       attached = vim.api.nvim_buf_attach(source, false, {
-        on_lines = function(_, _, _, first, last, new_last)
-          position.shift(session.map, first, last, new_last)
-          return schedule()
-        end,
+        on_lines = schedule,
         on_reload = schedule,
         on_detach = function()
           attached = false
@@ -127,8 +133,8 @@ local function follow(session)
   vim.api.nvim_create_autocmd("WinResized", {
     group = group,
     callback = function()
-      local win = vim.fn.win_findbuf(buf)[1]
-      if win and vim.api.nvim_win_get_width(win) ~= session.width then
+      local width = width_of(buf)
+      if width and width ~= session.width then
         schedule()
       end
     end,
@@ -211,7 +217,7 @@ function M.open()
   highlights.setup()
   local buf = create_buffer()
   create_window(buf, vim.api.nvim_get_current_win())
-  local session = { buf = buf, source = source, map = {} }
+  local session = { buf = buf, source = source }
   draw(session)
   follow(session)
 end
