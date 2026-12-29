@@ -1,0 +1,2 @@
+# Keeps the directory after a release consumes the fragments
+!.gitignore

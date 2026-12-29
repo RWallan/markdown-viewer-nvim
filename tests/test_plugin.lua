@@ -13,9 +13,16 @@ local T = MiniTest.new_set({
   },
 })
 
+--- Opens a new Markdown buffer. It is one call, so that no Rendering sees it half made.
 local function markdown(lines)
-  child.cmd("enew | setfiletype markdown")
-  child.api.nvim_buf_set_lines(0, 0, -1, false, lines or { "# Title", "", "A paragraph." })
+  child.lua(
+    [[
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, ...)
+      vim.cmd.setfiletype("markdown")
+    ]],
+    { lines or { "# Title", "", "A paragraph." } }
+  )
 end
 
 --- The windows in the order they show on screen.
@@ -142,7 +149,7 @@ end
 
 T["closing the Preview left as the only window does not fail"] = function()
   markdown()
-  child.cmd("MarkdownViewer | quit")
+  child.cmd("MarkdownViewer | wincmd l | wincmd T | tabonly")
   eq(filetypes(), { "markdownviewer" })
   child.type_keys("q")
   eq(#windows(), 1)
@@ -386,6 +393,301 @@ T["the top of the Preview stays put when resizing changes the wrapping"] = funct
     child.cmd("wincmd l | vertical resize 20 | wincmd h")
   end)
   eq(preview_top(), "p20")
+end
+
+T["switching to another Markdown buffer shows it and follows its changes"] = function()
+  markdown({ "one" })
+  local first = child.api.nvim_get_current_buf()
+  child.cmd("MarkdownViewer")
+  rerender(function()
+    markdown({ "two" })
+  end)
+  eq(preview_lines(), { "two" })
+  rerender(function()
+    child.type_keys("A", " more")
+  end)
+  eq(preview_lines(), { "two more" })
+  rerender(function()
+    child.type_keys("<Esc>")
+    child.cmd("buffer " .. first)
+  end)
+  eq(preview_lines(), { "one" })
+end
+
+T["another Markdown buffer is shown from its start"] = function()
+  markdown(paragraphs())
+  child.cmd("MarkdownViewer")
+  scroll_preview_to("p20")
+  rerender(function()
+    markdown(paragraphs())
+  end)
+  eq(preview_top(), "p1")
+end
+
+T["a buffer that is not Markdown keeps the last content"] = function()
+  markdown({ "one" })
+  local source = child.api.nvim_get_current_buf()
+  child.cmd("MarkdownViewer")
+  local before = preview_tick()
+  child.cmd("enew | setfiletype lua")
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "local x = 1" })
+  vim.uv.sleep(250)
+  eq(preview_lines(), { "one" })
+  eq(preview_tick(), before)
+  -- the Source left behind is still followed
+  rerender(function()
+    child.api.nvim_buf_set_lines(source, 0, -1, false, { "changed" })
+  end)
+  eq(preview_lines(), { "changed" })
+end
+
+T["a floating documentation window does not take over the Preview"] = function()
+  markdown({ "one" })
+  child.cmd("MarkdownViewer")
+  child.lua([[
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "hover" })
+    vim.api.nvim_open_win(buf, true, { relative = "editor", row = 1, col = 1, width = 10, height = 2 })
+    vim.bo[buf].filetype = "markdown"
+  ]])
+  vim.uv.sleep(250)
+  eq(preview_lines(), { "one" })
+end
+
+T["each tab has its own Preview"] = function()
+  markdown({ "one" })
+  child.cmd("MarkdownViewer")
+  child.cmd("tabnew | setfiletype markdown")
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "two" })
+  child.cmd("MarkdownViewer")
+  eq(preview_lines(), { "two" })
+  rerender(function()
+    markdown({ "three" })
+  end)
+  eq(preview_lines(), { "three" })
+  child.cmd("tabprevious")
+  eq(filetypes(), { "markdown", "markdownviewer" })
+  eq(preview_lines(), { "one" })
+  child.cmd("MarkdownViewer close")
+  child.cmd("tabnext")
+  eq(filetypes(), { "markdown", "markdownviewer" })
+end
+
+local function toggle_focus()
+  child.lua([[require("markdown-viewer").toggle_focus()]])
+end
+
+T["toggling the focus goes to the Preview and back to the Source window"] = function()
+  markdown()
+  child.cmd("split")
+  child.cmd("MarkdownViewer")
+  local source = child.api.nvim_get_current_win()
+  toggle_focus()
+  eq(child.bo.filetype, "markdownviewer")
+  toggle_focus()
+  eq(child.api.nvim_get_current_win(), source)
+end
+
+T["toggling the focus returns to the Source, not to the code window it came from"] = function()
+  markdown()
+  child.cmd("MarkdownViewer")
+  local source = child.api.nvim_get_current_win()
+  child.cmd("split | enew | setfiletype lua")
+  toggle_focus()
+  eq(child.bo.filetype, "markdownviewer")
+  toggle_focus()
+  eq(child.api.nvim_get_current_win(), source)
+end
+
+T["toggling the focus without a Preview only warns"] = function()
+  markdown()
+  child.lua([[vim.notify = function(message, level) _G.notified = { message, level } end]])
+  toggle_focus()
+  eq(#windows(), 1)
+  eq(child.lua_get("notified[2]"), child.lua_get("vim.log.levels.WARN"))
+end
+
+--- Sends keys that quit Neovim and waits for the process to end.
+local function exits(keys)
+  -- the channel may be gone before the request that sends the keys is answered
+  pcall(child.type_keys, keys)
+  return vim.fn.jobwait({ child.job.id }, 5000)[1] == 0
+end
+
+T["closing the Source window closes the Preview"] = function()
+  markdown()
+  child.cmd("vnew | setfiletype lua | wincmd p | MarkdownViewer")
+  child.cmd("close")
+  vim.uv.sleep(100)
+  eq(filetypes(), { "lua" })
+end
+
+T["closing one of two windows on the Source keeps the Preview"] = function()
+  markdown()
+  child.cmd("MarkdownViewer | split")
+  child.cmd("close")
+  vim.uv.sleep(100)
+  eq(filetypes(), { "markdown", "markdownviewer" })
+end
+
+T["closing another window keeps the Preview"] = function()
+  markdown()
+  child.cmd("MarkdownViewer | split | enew | setfiletype lua")
+  child.cmd("close")
+  vim.uv.sleep(100)
+  eq(filetypes(), { "markdown", "markdownviewer" })
+end
+
+for _, keys in ipairs({ ":q<CR>", ":wq<CR>", "ZZ", "ZQ", ":qa<CR>" }) do
+  T["quitting the last editing window quits Neovim: " .. keys] = function()
+    local path = child.fn.tempname() .. ".md"
+    child.fn.writefile({ "one" }, path)
+    child.cmd("edit " .. path .. " | MarkdownViewer")
+    eq(exits(keys), true)
+  end
+end
+
+T["quitting a code window that is the last editing window quits too"] = function()
+  markdown()
+  child.cmd("set nomodified | MarkdownViewer | enew | setfiletype lua")
+  eq(exits(":q<CR>"), true)
+end
+
+T["quitting with unsaved changes keeps the window and the Preview"] = function()
+  markdown()
+  child.cmd("MarkdownViewer")
+  MiniTest.expect.error(function()
+    child.type_keys(":q<CR>")
+  end, "E162")
+  vim.uv.sleep(100)
+  eq(filetypes(), { "markdown", "markdownviewer" })
+  rerender(function()
+    child.type_keys("A", " more")
+  end)
+end
+
+T["quitting the last editing window of a tab closes the tab"] = function()
+  markdown()
+  child.cmd("tabnew")
+  child.cmd("setfiletype markdown | MarkdownViewer")
+  child.type_keys(":q<CR>")
+  vim.uv.sleep(100)
+  eq(child.fn.tabpagenr("$"), 1)
+  eq(filetypes(), { "markdown" })
+end
+
+T["closing the last editing window leaves an empty buffer, not the Preview"] = function()
+  markdown()
+  child.cmd("MarkdownViewer | close")
+  vim.uv.sleep(100)
+  eq(#windows(), 1)
+  eq(windows()[1].filetype, "")
+end
+
+for _, command in ipairs({ "bdelete!", "bwipeout!", "bunload!" }) do
+  T["deleting the Source buffer raises no error: " .. command] = function()
+    child.cmd("edit " .. child.fn.tempname())
+    markdown()
+    local source = child.api.nvim_get_current_buf()
+    child.cmd("split | MarkdownViewer | wincmd j | buffer #")
+    child.cmd(command .. " " .. source)
+    child.cmd("wincmd l | vertical resize 20")
+    vim.uv.sleep(250)
+    eq(child.v.errmsg, "")
+  end
+end
+
+for _, command in ipairs({ "bdelete", "bwipeout" }) do
+  T["deleting the only Source keeps the Preview and shows another buffer: " .. command] = function()
+    local other, path = child.fn.tempname() .. ".md", child.fn.tempname() .. ".md"
+    child.fn.writefile({ "other" }, other)
+    child.fn.writefile({ "one" }, path)
+    child.cmd("edit " .. other .. " | edit " .. path .. " | MarkdownViewer")
+    child.cmd(command)
+    vim.uv.sleep(200)
+    eq(filetypes(), { "markdown", "markdownviewer" })
+    eq(windows()[1].lines, { "other" })
+    eq(preview_lines(), { "other" })
+    eq(child.lua_get("{ vim.wo.winfixbuf, vim.wo.wrap }"), { false, true })
+  end
+end
+
+T["deleting the Source from another tab leaves the cursor there"] = function()
+  markdown({ "other" })
+  markdown({ "one" })
+  local source = child.api.nvim_get_current_buf()
+  child.cmd("set hidden | MarkdownViewer | tabnew | setfiletype lua")
+  child.cmd("bdelete! " .. source)
+  vim.uv.sleep(200)
+  eq(child.fn.tabpagenr(), 2)
+  eq(child.bo.filetype, "lua")
+  child.cmd("tabprevious")
+  eq(filetypes(), { "markdown", "markdownviewer" })
+end
+
+T["toggling the focus goes back to the window that still shows the Source"] = function()
+  markdown()
+  child.cmd("MarkdownViewer")
+  local source = child.api.nvim_get_current_win()
+  child.cmd("split")
+  child.cmd("enew | setfiletype lua")
+  toggle_focus()
+  toggle_focus()
+  eq(child.api.nvim_get_current_win(), source)
+end
+
+T["a refused quit gives the Preview back as it was"] = function()
+  markdown(paragraphs())
+  local source = child.api.nvim_get_current_buf()
+  child.cmd("MarkdownViewer | wincmd l | vertical resize 20 | wincmd h")
+  scroll_preview_to("p20")
+  -- the Source is wiped, and the buffer now in the window has unsaved changes
+  child.cmd("enew | setfiletype lua")
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "local x" })
+  child.cmd("bwipeout! " .. source)
+  MiniTest.expect.error(function()
+    child.type_keys(":q<CR>")
+  end, "E162")
+  vim.uv.sleep(200)
+  eq(filetypes(), { "lua", "markdownviewer" })
+  eq(windows()[2].width, 20)
+  eq(preview_top(), "p20")
+end
+
+--- Answers the `:confirm quit` dialog of a modified Source. A headless Neovim only asks when
+--- a UI is attached.
+---@param answer string key pressed in the dialog
+---@return string path of the Source file
+local function confirm_quit(answer)
+  -- made here: the temporary directory of the child goes away with it
+  local path = vim.fn.tempname() .. ".md"
+  vim.fn.writefile({ "one" }, path)
+  child.cmd("edit " .. path .. " | MarkdownViewer")
+  child.type_keys("A", " two", "<Esc>")
+  child.api.nvim_ui_attach(80, 20, {})
+  child.api.nvim_input(":confirm quit<CR>")
+  local asked = vim.wait(5000, function()
+    return child.api.nvim_get_mode().mode == "r?"
+  end)
+  eq(asked, true)
+  -- time for the plugin to act while the question is still open
+  vim.uv.sleep(200)
+  pcall(child.api.nvim_input, answer)
+  return path
+end
+
+for answer, saved in pairs({ y = "one two", n = "one" }) do
+  T["answering a :confirm quit leaves Neovim: " .. answer] = function()
+    local path = confirm_quit(answer)
+    eq(vim.fn.jobwait({ child.job.id }, 5000)[1], 0)
+    eq(vim.fn.readfile(path), { saved })
+  end
+end
+
+T["cancelling a :confirm quit brings the Preview back"] = function()
+  confirm_quit("c")
+  vim.uv.sleep(300)
+  eq(filetypes(), { "markdown", "markdownviewer" })
 end
 
 T["closing the Preview with an update pending raises no error"] = function()
