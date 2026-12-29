@@ -76,7 +76,7 @@ Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `Mar
 
 ## Development
 
-You need `stylua` and `lua-language-server`. `mini.test` is downloaded to `deps/` on the first run.
+You need `stylua` and `lua-language-server`, plus [`uv`](https://docs.astral.sh/uv/) to run `towncrier` for the changelog. `mini.test` is downloaded to `deps/` on the first run.
 
 ```sh
 make test       # tests
@@ -84,6 +84,8 @@ make lint       # formatting
 make typecheck  # types
 make check      # everything
 make render     # print the Rendering of tests/fixtures/example.md
+make changelog-draft           # print the unreleased changes
+make changelog VERSION=0.1.0   # move them to CHANGELOG.md
 ```
 
 ## Roadmap

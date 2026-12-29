@@ -1,10 +1,11 @@
 NVIM_BIN ?= nvim
 MINI_TEST_REF ?= v0.19.0
+TOWNCRIER = uvx --from 'towncrier>=25.8.0,<26.0.0' towncrier
 RUN = $(NVIM_BIN) --headless --noplugin -u scripts/minimal_init.lua
 LUALS_CHECK = VIMRUNTIME="$$($(NVIM_BIN) --clean --headless -c 'lua io.write(vim.env.VIMRUNTIME)' -c q)" \
 	lua-language-server --check . --checklevel=Warning
 
-.PHONY: deps test lint format typecheck check render
+.PHONY: deps test lint format typecheck check render changelog changelog-draft
 
 deps: deps/mini.test
 
@@ -38,3 +39,12 @@ check: lint typecheck test
 # make render FILE=README.md
 render:
 	@FILE="$(FILE)" WIDTH="$(WIDTH)" $(NVIM_BIN) --clean -l scripts/render.lua
+
+# print what the next release would add to CHANGELOG.md
+changelog-draft:
+	@$(TOWNCRIER) build --draft --version Unreleased
+
+# make changelog VERSION=0.1.0
+changelog:
+	@test -n "$(VERSION)" || { echo "usage: make changelog VERSION=x.y.z" >&2; exit 1; }
+	$(TOWNCRIER) build --yes --version "$(VERSION)"

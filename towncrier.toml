@@ -1,0 +1,35 @@
+[tool.towncrier]
+name = "markdown-viewer-nvim"
+directory = "changelogs"
+filename = "CHANGELOG.md"
+issue_format = '[#{issue}](https://github.com/RWallan/markdown-viewer-nvim/issues/{issue})'
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixes"
+name = "Fixes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "updates"
+name = "Updates"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "internal"
+name = "Internal"
+showcontent = true
