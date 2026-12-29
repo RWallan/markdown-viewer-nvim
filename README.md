@@ -1,43 +1,108 @@
 # markdown-viewer-nvim
 
-Plugin para Neovim para visualizar arquivos Markdown no estilo do preview do VS Code, sem sair do editor.
+A Neovim plugin to view Markdown files like the VS Code preview does, without leaving the editor.
 
-> **Status:** em fase de documentação. Ainda não há código, então o plugin não pode ser instalado nem usado.
+> **Status:** in development. The Preview already opens and closes, with formatted headings and paragraphs; the rest of Markdown still shows as plain text.
 
-## Como vai funcionar
+## How it works
 
-O preview abre em um split lateral, como o "Open Preview to the Side" do VS Code. De um lado fica o arquivo Markdown em edição; do outro, um buffer somente leitura com o texto já formatado.
+The Preview opens in a side split, like VS Code's "Open Preview to the Side". The Markdown file you are editing is on one side; a read-only buffer with the formatted text is on the other.
 
-A renderização acontece dentro do Neovim, sem navegador, e por isso a aparência fica limitada ao que o terminal permite.
+Rendering happens inside Neovim, with no browser, so the look is limited to what a terminal can do.
+
+## Installation
+
+Requires Neovim 0.12 or newer. There are no required dependencies.
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{
+  "RWallan/markdown-viewer-nvim",
+  cmd = "MarkdownViewer",
+  keys = {
+    { "<leader>mp", "<cmd>MarkdownViewer<cr>", desc = "Toggle Markdown Preview" },
+  },
+  opts = {},
+}
+```
+
+The plugin creates no global mappings: the ones in `keys` are yours. With [which-key](https://github.com/folke/which-key.nvim), you can name the group:
+
+```lua
+require("which-key").add({ { "<leader>m", group = "Markdown" } })
+```
+
+To check the installation, run `:checkhealth markdown-viewer`.
+
+## Usage
+
+| Command | What it does |
+| --- | --- |
+| `:MarkdownViewer` | Opens or closes the Preview |
+| `:MarkdownViewer open` | Opens the Preview |
+| `:MarkdownViewer close` | Closes the Preview |
+
+Inside the Preview, `q` closes it.
+
+For now the Preview shows the content as it was when opened. To update it, close it and open it again.
+
+## Configuration
+
+Calling `setup` is optional. These are the defaults:
+
+```lua
+require("markdown-viewer").setup({
+  position = "right", -- or "left"
+  width = 0.5, -- below 1: fraction of the editing window; otherwise a number of columns
+  keymaps = {
+    close = "q", -- `false` disables the mapping
+  },
+})
+```
+
+Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule` and `MarkdownViewerH2Rule`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
+
+## Development
+
+You need `stylua` and `lua-language-server`. `mini.test` is downloaded to `deps/` on the first run.
+
+```sh
+make test       # tests
+make lint       # formatting
+make typecheck  # types
+make check      # everything
+make render     # print the Rendering of tests/fixtures/example.md
+```
 
 ## Roadmap
 
-Primeira versão:
+First version:
 
-- [ ] Comando para abrir e fechar o preview
-- [ ] Títulos, ênfase, listas (inclusive de tarefas), citações, blocos de código, links e tabelas
-- [ ] Alertas (`> [!NOTE]`)
-- [ ] Atualização enquanto você digita
-- [ ] Fórmulas matemáticas e diagramas Mermaid, desenhados como texto
+- [x] Command to open and close the Preview
+- [ ] Headings, emphasis, lists (task lists included), quotes, code blocks, links and tables
+- [ ] Alerts (`> [!NOTE]`)
+- [ ] Updating as you type
+- [ ] Math formulas and Mermaid diagrams, drawn as text
 
-Depois:
+Later:
 
-- [ ] Rolagem sincronizada entre o arquivo e o preview
-- [ ] Imagens (dependem do suporte do terminal)
+- [ ] Synchronized scrolling between the file and the Preview
+- [ ] Images (they depend on terminal support)
 
-## Implementação
+## Implementation
 
-O plugin será escrito em Lua puro, usando os parsers Tree-sitter `markdown` e `markdown_inline`, que já vêm com o Neovim. A versão mínima será a 0.12.
+The plugin is pure Lua and uses the `markdown` and `markdown_inline` Tree-sitter parsers that ship with Neovim. The minimum version is 0.12.
 
-### Dependências
+### Dependencies
 
-Nenhuma será obrigatória. Estas são opcionais:
+None is required. These will be optional, arriving with the features that use them:
 
-| Dependência | Para quê | Sem ela |
+| Dependency | Used for | Without it |
 | --- | --- | --- |
-| Parsers Tree-sitter de outras linguagens | Cores de sintaxe nos blocos de código | O bloco aparece sem cores de sintaxe |
-| [`latex2text`](https://github.com/phfaist/pylatexenc) | Fórmulas no meio do texto | A fórmula aparece em LaTeX |
-| [`utftex`](https://github.com/bartp5/libtexprintf) | Fórmulas em bloco, com frações empilhadas | Usa `latex2text`; sem os dois, aparece em LaTeX |
-| [`mermaid-ascii`](https://github.com/AlexanderGrooff/mermaid-ascii) | Fluxogramas e diagramas de sequência Mermaid | O diagrama aparece como bloco de código |
+| Tree-sitter parsers for other languages | Syntax colors in code blocks | The block shows without syntax colors |
+| [`latex2text`](https://github.com/phfaist/pylatexenc) | Inline formulas | The formula shows as LaTeX |
+| [`utftex`](https://github.com/bartp5/libtexprintf) | Block formulas, with stacked fractions | Uses `latex2text`; without both, shows LaTeX |
+| [`mermaid-ascii`](https://github.com/AlexanderGrooff/mermaid-ascii) | Mermaid flowcharts and sequence diagrams | The diagram shows as a code block |
 
-As instruções de instalação entram junto com cada recurso.
+Installation instructions arrive with each feature.

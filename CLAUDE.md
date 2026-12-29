@@ -2,48 +2,60 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Objetivo
+Neovim plugin that shows Markdown files like the VS Code preview does.
 
-Plugin para Neovim que permite visualizar arquivos Markdown no estilo do preview do VS Code.
+Everything that lands in the repository or on GitHub is written in English. See `CODING_STANDARDS.md`.
 
-## Estado atual
+## Status and scope
 
-Fase de documentação: o repositório ainda não tem código, commits nem ferramentas de build, lint ou teste. Não implemente o plugin sem um pedido explícito do usuário.
+The first version is being built one ticket at a time. Scope and behaviour are in the spec, issue #1.
 
-Quando houver código, registre aqui os comandos de lint e teste (incluindo como rodar um único teste) e a visão geral da arquitetura.
+## Commands
 
-## Decisões de design
+```sh
+make test                              # all tests
+make test FILE=tests/test_render.lua   # one file
+make test FILTER="double%-width"       # one test, by Lua pattern on its name
+make lint                              # stylua --check
+make format                            # stylua
+make typecheck                         # lua-language-server --check
+make check                             # lint, typecheck and test
+make render WIDTH=90                   # print the Rendering of tests/fixtures/example.md (no colors)
+make render FILE=README.md             # same, for any file
+```
 
-- O preview é renderizado **dentro do Neovim**, não em um navegador. A aparência do VS Code é a referência, dentro do que o terminal permite.
-- O preview fica em um **split lateral**, como o "Open Preview to the Side" do VS Code: um buffer somente leitura com o texto já formatado, separado do buffer em edição. A formatação não é aplicada sobre o próprio buffer do arquivo. Isso permite esconder a sintaxe, desenhar tabelas e quebrar linhas livremente.
-- Lua puro, com o parsing feito pelos parsers Tree-sitter `markdown` e `markdown_inline`, que já vêm com o Neovim. Versão mínima: 0.12.
-- Toda dependência externa é **opcional**: tem um comportamento definido quando falta, aparece no `:checkhealth` e é documentada no README com motivo e instalação.
+The binary variable is `NVIM_BIN` (`$NVIM` is already taken inside a Neovim terminal).
 
-## Escopo
+## Architecture
 
-Primeira versão:
+In `lua/markdown-viewer/`:
 
-- Um comando para abrir e fechar o preview.
-- Títulos, ênfase, listas (inclusive de tarefas), citações, blocos de código, links e tabelas.
-- Alertas (`> [!NOTE]`).
-- Por último: matemática (`latex2text` e `utftex`) e Mermaid (`mermaid-ascii`), desenhados como texto.
-- Atualização enquanto o usuário digita.
+- `render.lua`: the Rendering. Takes the Source lines and the width; returns lines, highlights, virtual text and the line map. Never touches windows or runs processes.
+- `wrap.lua`: wrapping by display width.
+- `preview.lua`: window, buffer, inner mappings, and applying what the Rendering returns.
+- `highlights.lua`: the `MarkdownViewer*` groups.
+- `init.lua` and `config.lua`: public interface and options. The command is in `plugin/markdown-viewer.lua`.
+- `health.lua`: `:checkhealth`.
 
-Depois:
+Tests sit at two seams: the Rendering (`tests/test_render.lua`, most of them) and the plugin in a child Neovim (`tests/test_plugin.lua`).
 
-- Rolagem sincronizada entre o arquivo e o preview.
-- Imagens, que dependem do suporte do terminal.
+## Design decisions
+
+- The Preview is rendered **inside Neovim**, not in a browser. VS Code's look is the reference, within what a terminal can do.
+- The Preview lives in a **side split**, like VS Code's "Open Preview to the Side": a read-only buffer with the formatted text, separate from the one being edited. Formatting is never applied over the file's own buffer, which leaves room to hide syntax, draw tables and wrap lines freely.
+- Pure Lua, parsing with the `markdown` and `markdown_inline` Tree-sitter parsers that ship with Neovim. Minimum version: 0.12.
+- Every external dependency is **optional**: it has defined behaviour when missing, shows in `:checkhealth`, and is documented in the README with its purpose and installation.
 
 ## Agent skills
 
 ### Issue tracker
 
-As issues e specs ficam no GitHub Issues de `RWallan/markdown-viewer-nvim`, via `gh` CLI. Veja `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues of `RWallan/markdown-viewer-nvim`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Vocabulário padrão: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` e `wontfix`. Veja `docs/agents/triage-labels.md`.
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: um `GLOSSARY.md` e `docs/adr/` na raiz. Veja `docs/agents/domain.md`.
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
