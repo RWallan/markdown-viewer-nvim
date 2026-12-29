@@ -2,7 +2,7 @@ NVIM_BIN ?= nvim
 MINI_TEST_REF ?= v0.19.0
 RUN = $(NVIM_BIN) --headless --noplugin -u scripts/minimal_init.lua
 
-.PHONY: deps test lint format typecheck check
+.PHONY: deps test lint format typecheck check render
 
 deps: deps/mini.test
 
@@ -26,3 +26,8 @@ typecheck: deps
 		lua-language-server --check . --checklevel=Warning
 
 check: lint typecheck test
+
+# make render WIDTH=90
+# make render FILE=README.md
+render:
+	@FILE="$(FILE)" WIDTH="$(WIDTH)" $(NVIM_BIN) --clean -l scripts/render.lua
