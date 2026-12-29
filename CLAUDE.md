@@ -51,7 +51,7 @@ Tests sit at two seams: the Rendering (`tests/test_render.lua`, most of them) an
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues of `RWallan/markdown-viewer-nvim`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues of `RWallan/markdown-viewer-nvim`, through the `gh` CLI. Read `docs/agents/issue-tracker.md` before reading or writing an issue.
 
 ### Triage labels
 

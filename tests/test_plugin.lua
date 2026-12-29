@@ -57,13 +57,20 @@ local function preview_lines()
   return windows()[2].lines
 end
 
---- Waits past the delay of a pending update.
-local function settle()
-  vim.uv.sleep(250)
-end
-
 local function preview_tick()
   return child.lua_get("vim.api.nvim_buf_get_changedtick(vim.fn.winbufnr(2))")
+end
+
+--- Makes a change and waits until the Preview is rendered again. The timeout is generous so
+--- that a slow machine does not fail the test.
+local function rerender(change)
+  local before = preview_tick()
+  change()
+  local deadline = vim.uv.hrtime() + 5e9
+  while preview_tick() == before do
+    assert(vim.uv.hrtime() < deadline, "the Preview was not rendered again")
+    vim.uv.sleep(10)
+  end
 end
 
 T[":MarkdownViewer opens the Preview on the right with half the width, then closes it"] = function()
@@ -197,9 +204,14 @@ end
 T["typing updates the Preview, unsaved, shortly after the last key"] = function()
   markdown({ "one" })
   child.cmd("MarkdownViewer")
-  child.type_keys("A", " two")
-  eq(preview_lines(), { "one" })
-  settle()
+  rerender(function()
+    -- typing and reading in one call leaves no time for the update to run in between
+    local at_once = child.lua([[
+      vim.api.nvim_feedkeys("A two", "xt", false)
+      return vim.api.nvim_buf_get_lines(vim.fn.winbufnr(2), 0, -1, false)
+    ]])
+    eq(at_once, { "one" })
+  end)
   eq(preview_lines(), { "one two" })
 end
 
@@ -207,12 +219,13 @@ T["changes in a row produce a single Rendering"] = function()
   markdown({ "one" })
   child.cmd("MarkdownViewer")
   local before = preview_tick()
-  child.type_keys("A")
-  for _, key in ipairs({ " ", "t", "w", "o" }) do
-    child.type_keys(key)
-    vim.uv.sleep(20)
-  end
-  settle()
+  rerender(function()
+    child.type_keys("A")
+    for _, key in ipairs({ " ", "t", "w", "o" }) do
+      child.type_keys(key)
+      vim.uv.sleep(20)
+    end
+  end)
   eq(preview_lines(), { "one two" })
   eq(preview_tick(), before + 1)
 end
@@ -221,24 +234,29 @@ T["undo, paste, reload and changes from elsewhere update the Preview"] = functio
   local path = child.fn.tempname() .. ".md"
   child.fn.writefile({ "one" }, path)
   child.cmd("edit " .. path .. " | MarkdownViewer")
-  child.type_keys("yy", "p")
-  settle()
+  rerender(function()
+    child.type_keys("yy", "p")
+  end)
   eq(preview_lines(), { "one one" })
-  child.type_keys("u")
-  settle()
+  rerender(function()
+    child.type_keys("u")
+  end)
   eq(preview_lines(), { "one" })
   local source = child.api.nvim_get_current_buf()
   child.cmd("enew")
-  child.api.nvim_buf_set_lines(source, 0, -1, false, { "two" })
-  settle()
+  rerender(function()
+    child.api.nvim_buf_set_lines(source, 0, -1, false, { "two" })
+  end)
   eq(preview_lines(), { "two" })
   child.cmd("buffer! " .. source)
   child.fn.writefile({ "three" }, path)
-  child.cmd("edit!")
-  settle()
+  rerender(function()
+    child.cmd("edit!")
+  end)
   eq(preview_lines(), { "three" })
-  child.type_keys("A", " four")
-  settle()
+  rerender(function()
+    child.type_keys("A", " four")
+  end)
   eq(preview_lines(), { "three four" })
 end
 
@@ -246,12 +264,13 @@ T["resizing the Preview wraps the text again"] = function()
   markdown({ "one two three four five six seven eight" })
   child.cmd("MarkdownViewer")
   eq(preview_lines(), { "one two three four five six seven", "eight" })
-  child.cmd("wincmd l | vertical resize 16 | wincmd h")
-  settle()
+  rerender(function()
+    child.cmd("wincmd l | vertical resize 16 | wincmd h")
+  end)
   eq(preview_lines(), { "one two", "three four", "five six", "seven eight" })
-  child.o.columns = 120
-  child.cmd("wincmd =")
-  settle()
+  rerender(function()
+    child.cmd("set columns=120 | wincmd =")
+  end)
   eq(preview_lines(), { "one two three four five six seven eight" })
 end
 
@@ -291,16 +310,19 @@ T["the top of the Preview stays put while lines come and go above it"] = functio
   child.cmd("MarkdownViewer")
   scroll_preview_to("p20")
 
-  child.api.nvim_buf_set_lines(0, 0, 0, false, { "new", "", "newer", "" })
-  settle()
+  rerender(function()
+    child.api.nvim_buf_set_lines(0, 0, 0, false, { "new", "", "newer", "" })
+  end)
   eq(preview_top(), "p20")
 
-  child.type_keys("gg", "d9j")
-  settle()
+  rerender(function()
+    child.type_keys("gg", "d9j")
+  end)
   eq(preview_top(), "p20")
 
-  child.type_keys("u")
-  settle()
+  rerender(function()
+    child.type_keys("u")
+  end)
   eq(preview_top(), "p20")
 end
 
@@ -311,8 +333,9 @@ T["the top of the Preview stays put when the whole Source is rewritten"] = funct
   child.cmd("edit " .. path .. " | MarkdownViewer")
   scroll_preview_to("p20")
 
-  child.cmd("%!cat")
-  settle()
+  rerender(function()
+    child.cmd("%!cat")
+  end)
   eq(preview_top(), "p20")
 
   local function with_more_above(count)
@@ -323,27 +346,31 @@ T["the top of the Preview stays put when the whole Source is rewritten"] = funct
     return vim.list_extend(new, lines)
   end
 
-  child.api.nvim_buf_set_lines(0, 0, -1, false, with_more_above(2))
-  settle()
+  rerender(function()
+    child.api.nvim_buf_set_lines(0, 0, -1, false, with_more_above(2))
+  end)
   eq(preview_top(), "p20")
 
   child.fn.writefile(with_more_above(5), path)
-  child.cmd("edit!")
-  settle()
+  rerender(function()
+    child.cmd("edit!")
+  end)
   eq(preview_top(), "p20")
 
   child.o.autoread = true
   child.fn.writefile(with_more_above(9), path)
-  child.cmd("checktime")
-  settle()
+  rerender(function()
+    child.cmd("checktime")
+  end)
   eq(preview_top(), "p20")
 end
 
 T["a Preview at its first line stays there when text is added above"] = function()
   markdown(paragraphs())
   child.cmd("MarkdownViewer")
-  child.api.nvim_buf_set_lines(0, 0, 0, false, { "new", "" })
-  settle()
+  rerender(function()
+    child.api.nvim_buf_set_lines(0, 0, 0, false, { "new", "" })
+  end)
   eq(preview_top(), "new")
 end
 
@@ -355,8 +382,9 @@ T["the top of the Preview stays put when resizing changes the wrapping"] = funct
   markdown(lines)
   child.cmd("MarkdownViewer")
   scroll_preview_to("p20")
-  child.cmd("wincmd l | vertical resize 20 | wincmd h")
-  settle()
+  rerender(function()
+    child.cmd("wincmd l | vertical resize 20 | wincmd h")
+  end)
   eq(preview_top(), "p20")
 end
 
@@ -365,9 +393,10 @@ T["closing the Preview with an update pending raises no error"] = function()
   child.cmd("MarkdownViewer")
   child.type_keys("A", " more", "<Esc>")
   child.cmd("MarkdownViewer close")
-  settle()
+  -- nothing gets rendered to wait for: give a leftover timer the time to fire
+  vim.uv.sleep(250)
   child.type_keys("A", " still", "<Esc>")
-  settle()
+  vim.uv.sleep(250)
   eq(child.v.errmsg, "")
   eq(filetypes(), { "markdown" })
 end
