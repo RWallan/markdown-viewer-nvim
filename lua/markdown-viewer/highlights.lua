@@ -7,6 +7,7 @@ local LINKS = {
   Italic = "@markup.italic",
   Strikethrough = "@markup.strikethrough",
   Code = "@markup.raw.markdown_inline",
+  CodeInfo = "Comment",
   Html = "Comment",
   Rule = "WinSeparator",
   Border = "WinSeparator",

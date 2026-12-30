@@ -2,7 +2,7 @@
 
 A Neovim plugin to view Markdown files like the VS Code preview does, without leaving the editor.
 
-> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings, paragraphs, inline text, horizontal rules, lists, quotes and links; code blocks and tables still show as plain text.
+> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings, paragraphs, inline text, horizontal rules, lists, quotes, links and code blocks; tables still show as plain text.
 
 ## How it works
 
@@ -58,11 +58,14 @@ Inside the Preview:
 | --- | --- |
 | `Enter`, `gx` | Follows the link under the cursor |
 | `]]`, `[[` | Goes to the next and the previous heading |
+| `yc` | Copies the code block under the cursor |
 | `q` | Closes the Preview |
 
 Links show only their text. A web or mail address opens in the system (other schemes, like `file:`, are refused), a link to another file opens it in the window you edit in, and a link to a `#section` goes to its heading in the Preview.
 
 Lists show a bullet for each level, or their numbers; tasks show as `☑` and `☐`; quotes get a bar on the side. Front matter is hidden, and embedded HTML shows as dimmed text.
+
+Code blocks show in a box, with the language on its top border and syntax colors when there is a [Tree-sitter parser](#dependencies) for it. Long lines wrap after a space, `(`, `,` or `.`, and go on with `↪`. The borders and `↪` are not copied with the text, and `yc` copies the whole block as it is in the file, without the fences.
 
 The Preview follows what you type, saved or not, and wraps the text again when its window is resized. The text at its top stays there.
 
@@ -80,13 +83,14 @@ require("markdown-viewer").setup({
     -- a key, a list of keys, or `false` to disable the mapping
     close = "q",
     follow_link = { "<CR>", "gx" },
+    copy_code = "yc",
     next_heading = "]]",
     previous_heading = "[[",
   },
 })
 ```
 
-Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule`, `MarkdownViewerH2Rule`, `MarkdownViewerBold`, `MarkdownViewerItalic`, `MarkdownViewerStrikethrough`, `MarkdownViewerCode`, `MarkdownViewerHtml`, `MarkdownViewerRule`, `MarkdownViewerBorder`, `MarkdownViewerQuote`, `MarkdownViewerBullet`, `MarkdownViewerDone`, `MarkdownViewerTodo` and `MarkdownViewerLink`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
+Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule`, `MarkdownViewerH2Rule`, `MarkdownViewerBold`, `MarkdownViewerItalic`, `MarkdownViewerStrikethrough`, `MarkdownViewerCode`, `MarkdownViewerCodeInfo`, `MarkdownViewerHtml`, `MarkdownViewerRule`, `MarkdownViewerBorder`, `MarkdownViewerQuote`, `MarkdownViewerBullet`, `MarkdownViewerDone`, `MarkdownViewerTodo` and `MarkdownViewerLink`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
 
 ## Development
 
@@ -130,11 +134,12 @@ None is required. `:checkhealth markdown-viewer` shows which ones are found.
 
 Opening URLs uses the opener of your system, through `vim.ui.open`: `open` on macOS, `xdg-open` on Linux (package `xdg-utils`), `wslview` (package `wslu`) or `explorer.exe` on WSL, and `rundll32` on Windows. Without one, following a URL only shows a warning.
 
+Code blocks get syntax colors from the Tree-sitter parser of their language, together with its `highlights` query. Neovim ships with a few (C, Lua, Vimscript, Vimdoc and queries); for the others, use [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter), for example `:TSInstall python bash`. Without the parser, the code shows in its box without colors. The colors are those of your colorscheme, the same as in a file of that language.
+
 The others will arrive with the features that use them:
 
 | Dependency | Used for | Without it |
 | --- | --- | --- |
-| Tree-sitter parsers for other languages | Syntax colors in code blocks | The block shows without syntax colors |
 | [`latex2text`](https://github.com/phfaist/pylatexenc) | Inline formulas | The formula shows as LaTeX |
 | [`utftex`](https://github.com/bartp5/libtexprintf) | Block formulas, with stacked fractions | Uses `latex2text`; without both, shows LaTeX |
 | [`mermaid-ascii`](https://github.com/AlexanderGrooff/mermaid-ascii) | Mermaid flowcharts and sequence diagrams | The diagram shows as a code block |

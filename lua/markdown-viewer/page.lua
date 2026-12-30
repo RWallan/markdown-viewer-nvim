@@ -10,6 +10,7 @@ local BAR = "▎  "
 ---@field start_col integer in bytes
 ---@field end_col integer in bytes
 ---@field group string
+---@field priority? integer of the extmark, when not the default one
 
 ---@class MarkdownViewer.VirtualText virtual text inserted in a line
 ---@field line integer Preview line, 0-based
@@ -26,10 +27,16 @@ local BAR = "▎  "
 ---@field line integer first Preview line, 0-based
 ---@field slug string anchor of the heading
 
+---@class MarkdownViewer.CodeBlock a code block as the Preview shows it
+---@field first integer first Preview line, 0-based
+---@field last integer last Preview line, 0-based
+---@field lines string[] the code as in the Source, without fences and indentation
+
 ---@class MarkdownViewer.Rendering
 ---@field lines string[]
 ---@field links MarkdownViewer.Link[]
 ---@field headings MarkdownViewer.Heading[]
+---@field blocks MarkdownViewer.CodeBlock[]
 ---@field highlights MarkdownViewer.Highlight[]
 ---@field virtual MarkdownViewer.VirtualText[]
 ---@field map integer[] for each Preview line, the Source line it came from (1-based)
@@ -80,11 +87,15 @@ end
 ---@param start_col integer
 ---@param end_col integer
 ---@param group string
-function Page:highlight(start_col, end_col, group)
-  table.insert(
-    self.pending,
-    { line = #self.result.lines, start_col = start_col, end_col = end_col, group = group }
-  )
+---@param priority? integer
+function Page:highlight(start_col, end_col, group, priority)
+  table.insert(self.pending, {
+    line = #self.result.lines,
+    start_col = start_col,
+    end_col = end_col,
+    group = group,
+    priority = priority,
+  })
 end
 
 --- Makes a link of a range of the content of the next line.
@@ -104,6 +115,13 @@ function Page:heading(slug)
   table.insert(self.result.headings, { line = #self.result.lines, slug = slug })
 end
 
+--- The lines written since `first` show a code block.
+---@param first integer Preview line, 0-based
+---@param lines string[] the code as in the Source
+function Page:code_block(first, lines)
+  table.insert(self.result.blocks, { first = first, last = #self.result.lines - 1, lines = lines })
+end
+
 ---@class MarkdownViewer.Layout what goes before the content of a line
 ---@field prefix string indent and markers, as text of the line
 ---@field kept integer bytes of the prefix that stay when there is no content
@@ -112,11 +130,12 @@ end
 ---@field virtual table<integer, string[][]> chunks of virtual text, by column
 
 ---@param layout MarkdownViewer.Layout
----@param chunk string[] virtual text to go after the prefix so far
-local function decorate(layout, chunk)
-  local col = #layout.prefix
+---@param chunks string[][] virtual text
+---@param col? integer byte where it goes; after the prefix so far by default
+local function decorate(layout, chunks, col)
+  col = col or #layout.prefix
   layout.virtual[col] = layout.virtual[col] or {}
-  table.insert(layout.virtual[col], chunk)
+  vim.list_extend(layout.virtual[col], chunks)
 end
 
 --- Goes through the containers of a line. The markers of the items are used up.
@@ -136,7 +155,7 @@ local function lay_out(containers, index)
     local col = #layout.prefix
     if container.quote then
       layout.quoted, layout.kept = true, col
-      decorate(layout, { BAR, "MarkdownViewerBorder" })
+      decorate(layout, { { BAR, "MarkdownViewerBorder" } })
     elseif container.marker then
       for _, highlight in ipairs(container.marker.highlights) do
         table.insert(layout.highlights, {
@@ -171,18 +190,19 @@ end
 
 ---@param content string
 ---@param row integer Source row, 0-based
----@param decoration? string[] virtual text before the content
-function Page:emit(content, row, decoration)
+---@param before? string[][] virtual text before the content
+---@param after? string[][] virtual text after it
+function Page:emit(content, row, before, after)
   local result = self.result
   local index = #result.lines
   local layout = lay_out(self.containers, index)
   local prefix = layout.prefix
-  if decoration then
-    decorate(layout, decoration)
+  if before then
+    decorate(layout, before)
   end
 
   local line = prefix .. content
-  if content == "" and not decoration then
+  if content == "" and not before then
     line = line:sub(1, layout.kept)
   end
   result.lines[index + 1] = line
@@ -200,7 +220,11 @@ function Page:emit(content, row, decoration)
   shift(self.pending_links, #prefix, result.links)
   self.pending, self.pending_links = {}, {}
 
-  if line ~= "" or decoration or layout.quoted then
+  if after then
+    decorate(layout, after, #line)
+  end
+
+  if line ~= "" or before or layout.quoted then
     local cols = vim.tbl_keys(layout.virtual)
     table.sort(cols)
     for _, col in ipairs(cols) do
@@ -230,7 +254,15 @@ end
 ---@return MarkdownViewer.Page
 function M.new(width)
   return setmetatable({
-    result = { lines = {}, links = {}, headings = {}, highlights = {}, virtual = {}, map = {} },
+    result = {
+      lines = {},
+      links = {},
+      headings = {},
+      blocks = {},
+      highlights = {},
+      virtual = {},
+      map = {},
+    },
     content_width = math.max(width - 2 * MARGIN, 1),
     containers = {},
     pending = {},

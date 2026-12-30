@@ -5,7 +5,11 @@ local width_of = vim.api.nvim_strwidth
 local TABSTOP = 4
 
 --- Splits `text` at the longest head that fits in `width`, with at least one character.
-local function cut(text, width)
+---@param text string
+---@param width integer
+---@return string head
+---@return string tail
+function M.cut(text, width)
   local used, bytes = 0, 0
   for _, char in ipairs(vim.fn.split(text, "\\zs")) do
     local size = width_of(char)
@@ -67,7 +71,7 @@ function M.words(text, width)
         push()
       end
       while width_of(word) > width do
-        local head, tail = cut(word, width)
+        local head, tail = M.cut(word, width)
         if tail == "" then
           break
         end
@@ -84,7 +88,10 @@ function M.words(text, width)
   return lines
 end
 
-local function expand_tabs(line)
+--- The line with spaces up to the next tab stop in the place of each tab.
+---@param line string
+---@return string
+function M.expand_tabs(line)
   local out = ""
   for index, piece in ipairs(vim.split(line, "\t", { plain = true })) do
     if index > 1 then
@@ -95,19 +102,76 @@ local function expand_tabs(line)
   return out
 end
 
+--- Characters of code a line may be broken after.
+local BREAKS = { [" "] = true, ["("] = true, [","] = true, ["."] = true }
+
+---@class MarkdownViewer.Segment a stretch of a line, in bytes
+---@field from integer first one, 0-based
+---@field to integer exclusive
+
+--- Wraps a line of code, which has no tabs, breaking after spaces, `(`, `,` and `.`. A word is
+--- only split when there is no such place. The spaces where it breaks are left out.
+---@param line string
+---@param width integer of the first line
+---@param next_width integer of the other ones
+---@return MarkdownViewer.Segment[]
+function M.code(line, width, next_width)
+  local chars = vim.fn.split(line, "\\zs")
+  local segments = {}
+  local first, from, room = 1, 0, width
+  local function skip_spaces()
+    while chars[first] == " " do
+      first, from = first + 1, from + 1
+    end
+  end
+  -- an indent that takes the whole line would leave it empty
+  if #line:match("^ *") >= width then
+    skip_spaces()
+  end
+
+  repeat
+    local at, used, has_text, cut_after = first, 0, false, nil
+    while chars[at] do
+      used = used + width_of(chars[at])
+      if used > room and at > first then
+        break
+      end
+      has_text = has_text or chars[at] ~= " "
+      if has_text and BREAKS[chars[at]] then
+        cut_after = at
+      end
+      at = at + 1
+    end
+    -- the rest fits, or a space is what does not
+    if not chars[at] or chars[at] == " " or not cut_after then
+      cut_after = at - 1
+    end
+
+    local head = table.concat(chars, "", first, cut_after)
+    local to = from + #head
+    if chars[cut_after + 1] then
+      head = head:gsub(" +$", "")
+    end
+    segments[#segments + 1] = { from = from, to = from + #head }
+    first, from, room = cut_after + 1, to, next_width
+    skip_spaces()
+  until not chars[first]
+  return segments
+end
+
 --- Wraps a line keeping its spaces, repeating the indent on continuation lines.
 ---@param line string
 ---@param width integer
 ---@return string[]
 function M.preserve(line, width)
-  local rest = expand_tabs(line)
+  local rest = M.expand_tabs(line)
   local indent = rest:match("^ *")
   if #indent > width / 2 then
     indent = ""
   end
   local lines = {}
   while width_of(rest) > width do
-    local head, tail = cut(rest, width)
+    local head, tail = M.cut(rest, width)
     -- prefer cutting at the last space, if there is text before it
     local before = (head .. tail:sub(1, 1)):match("^(.*%S)%s")
     if before and before:match("%S") then
@@ -119,7 +183,7 @@ function M.preserve(line, width)
       return lines
     end
     rest = indent .. tail
-    if width_of(rest) > width and cut(rest, width) == indent then
+    if width_of(rest) > width and M.cut(rest, width) == indent then
       rest = tail
     end
   end

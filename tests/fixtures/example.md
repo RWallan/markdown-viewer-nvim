@@ -128,3 +128,29 @@ A small table, to compare:
 ![Screenshot of the Preview](./preview.png)
 
 End of the example.
+
+## More code
+
+```
+No language, and a line with a word that does not fit anywhere: aVeryLongIdentifierThatHasNoPlaceToBreakAtAllInANarrowWindowOfThePreview
+```
+
+    Indented code.
+    	With a tab and wide characters: 漢字漢字漢字
+
+```python
+def greet(name):
+    return f"Hello, {name}"
+```
+
+- A block in a list:
+
+  ```lua
+  return { "one", "two" }
+  ```
+
+> A block in a quote:
+>
+> ```vim
+> set number
+> ```

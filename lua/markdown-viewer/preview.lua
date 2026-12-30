@@ -93,6 +93,7 @@ end
 ---@field map? integer[] line map of the last Rendering
 ---@field links? MarkdownViewer.Link[] of the last Rendering
 ---@field headings? MarkdownViewer.Heading[] of the last Rendering
+---@field blocks? MarkdownViewer.CodeBlock[] of the last Rendering
 ---@field show? fun(win: integer) makes the Markdown of a window the Source, at once
 
 ---@type table<integer, MarkdownViewer.Session> by Preview buffer
@@ -125,6 +126,7 @@ local function draw(session)
   local previous = session.lines
   session.width, session.lines, session.map = width, lines, rendering.map
   session.links, session.headings = rendering.links, rendering.headings
+  session.blocks = rendering.blocks
 
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, rendering.lines)
@@ -135,6 +137,7 @@ local function draw(session)
     vim.api.nvim_buf_set_extmark(buf, namespace, mark.line, mark.start_col, {
       end_col = mark.end_col,
       hl_group = mark.group,
+      priority = mark.priority,
     })
   end
   for _, mark in ipairs(rendering.virtual) do
@@ -497,6 +500,19 @@ local function follow_link(session)
   })
 end
 
+--- Copies the code block under the cursor, as it is in the Source, to the register asked for.
+---@param session MarkdownViewer.Session
+local function copy_code(session)
+  local line = vim.api.nvim_win_get_cursor(0)[1] - 1
+  for _, block in ipairs(session.blocks) do
+    if line >= block.first and line <= block.last then
+      vim.fn.setreg(vim.v.register, block.lines, "l")
+      return
+    end
+  end
+  vim.notify("MarkdownViewer: there is no code block under the cursor", vim.log.levels.WARN)
+end
+
 --- Mappings inside the Preview, by the name they have in `keymaps`.
 ---@type table<string, { desc: string, run: fun(session: MarkdownViewer.Session) }>
 local ACTIONS = {
@@ -507,6 +523,7 @@ local ACTIONS = {
     end,
   },
   follow_link = { desc = "Follow the link under the cursor", run = follow_link },
+  copy_code = { desc = "Copy the code block under the cursor", run = copy_code },
   next_heading = {
     desc = "Go to the next heading",
     run = function(session)

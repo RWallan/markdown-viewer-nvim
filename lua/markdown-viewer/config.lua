@@ -8,6 +8,7 @@ local M = {}
 ---@class MarkdownViewer.Keymaps
 ---@field close MarkdownViewer.Keys
 ---@field follow_link MarkdownViewer.Keys
+---@field copy_code MarkdownViewer.Keys
 ---@field next_heading MarkdownViewer.Keys
 ---@field previous_heading MarkdownViewer.Keys
 
@@ -20,6 +21,7 @@ local defaults = {
   keymaps = {
     close = "q",
     follow_link = { "<CR>", "gx" },
+    copy_code = "yc",
     next_heading = "]]",
     previous_heading = "[[",
   },

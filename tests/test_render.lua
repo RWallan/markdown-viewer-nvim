@@ -159,26 +159,21 @@ end
 
 T["unformatted content shows as plain text, keeping its lines and indentation"] = function()
   local source = {
-    "    one",
+    "<pre>",
     "      two three four five six",
     "",
+    "</pre>",
     "",
-    "```lua",
-    "\tlocal x = 1",
     "",
-    "```",
     "| a | b |",
     "|---|---|",
   }
   eq(render(source, 24).lines, {
-    "    one",
+    "<pre>",
     "      two three four",
     "      five six",
     "",
-    "```lua",
-    "    local x = 1",
-    "",
-    "```",
+    "</pre>",
     "",
     "| a | b |",
     "|---|---|",
@@ -187,14 +182,14 @@ end
 
 T["the line map points each Preview line to its Source line"] = function()
   local result = render({ "", "# One", "two three", "four", "", "", "    a", "    b" }, 12)
-  eq(result.lines, { "One", "", "", "two", "three", "four", "", "    a", "    b" })
-  eq(result.map, { 2, 2, 3, 3, 3, 4, 7, 7, 8 })
+  eq(result.lines, { "One", "", "", "two", "three", "four", "", "", "a", "b", "" })
+  eq(result.map, { 2, 2, 3, 3, 3, 4, 7, 7, 7, 8, 8 })
 end
 
 T["empty and incomplete Sources render without error"] = function()
   eq(render({ "" }).lines, {})
   eq(render({ "#" }).lines, { "" })
-  eq(render({ "```lua" }).lines, { "```lua" })
+  eq(screen({ "```" }, 8), { "╭──╮", "╰──╯" })
   eq(render({ "**open [link](" }).lines, { "**open [link](" })
   eq(screen({ "> " }), { "▎  " })
   eq(screen({ "-" }), { "•" })
@@ -271,28 +266,34 @@ T["items with several paragraphs and loose lists are spaced out"] = function()
 end
 
 T["any block fits inside a list or a quote, in the width left over"] = function()
-  eq(screen({ "- # A", "", "  ***", "", "  ```", "  x = 1", "  ```", "  <br>" }, 12), {
+  eq(screen({ "- # A", "", "  ***", "", "  ```", "  x = 1", "  ```", "  <br>" }, 16), {
     "• A",
-    "  ━━━━━━",
+    "  ━━━━━━━━━━",
     "",
-    "  ──────",
+    "  ──────────",
     "",
-    "  ```",
-    "  x = 1",
-    "  ```",
+    "  ╭────────╮",
+    "  │ x = 1  │",
+    "  ╰────────╯",
     "",
     "  <br>",
   })
-  eq(screen({ "> Ti", "> two", "> ---", ">", "> ```", "> abcdef ghijk", "> ```" }, 14), {
+  eq(screen({ "> Ti", "> two", "> ---", ">", "> ```", "> abcdefg hij", "> ```" }, 18), {
     "▎  Ti two",
-    "▎  ───────",
+    "▎  ───────────",
     "▎  ",
-    "▎  ```",
-    "▎  abcdef",
-    "▎  ghijk",
-    "▎  ```",
+    "▎  ╭─────────╮",
+    "▎  │ abcdefg │",
+    "▎  │   ↪ hij │",
+    "▎  ╰─────────╯",
   })
-  eq(screen({ "- a", "", "      code" }, 20), { "• a", "", "      code" })
+  eq(screen({ "- a", "", "      code" }, 20), {
+    "• a",
+    "",
+    "  ╭────────────╮",
+    "  │ code       │",
+    "  ╰────────────╯",
+  })
 end
 
 T["an empty quote line shows nothing of its own"] = function()
@@ -397,6 +398,147 @@ T["headings have the anchor GitHub gives them"] = function()
       { "Two <kbd>A</kbd> — link", "two-a--link" },
     }
   )
+end
+
+T["code blocks are boxed, with the language on the top border"] = function()
+  eq(screen({ "``` lua title", "local x", "", "```", "~~~", "y", "~~~", "", "    z" }, 16), {
+    "╭─ lua ────╮",
+    "│ local x  │",
+    "│          │",
+    "╰──────────╯",
+    "",
+    "╭──────────╮",
+    "│ y        │",
+    "╰──────────╯",
+    "",
+    "╭──────────╮",
+    "│ z        │",
+    "╰──────────╯",
+  })
+end
+
+T["the borders of a code box are virtual text and its lines map to the Source"] = function()
+  local result = render({ "```txt", "a", "b", "```" }, 16)
+  eq(result.lines, { "", "a", "b", "" })
+  eq(result.map, { 1, 2, 3, 4 })
+  eq(highlighted(result), {})
+end
+
+--- The lines inside the only code box of a Source, borders left out.
+local function code_lines(line, width)
+  local result = screen({ "```", line, "```" }, width)
+  return vim.tbl_map(function(boxed)
+    return (boxed:gsub("^│ ", ""):gsub(" *│$", ""))
+  end, vim.list_slice(result, 2, #result - 1))
+end
+
+T["long code lines break after spaces, ( , and . with a mark and the indent plus 2"] = function()
+  eq(code_lines("one two three four", 18), { "one two", "  ↪ three", "  ↪ four" })
+  eq(
+    code_lines("  call(alpha,beta.gamma)", 20),
+    { "  call(", "    ↪ alpha,", "    ↪ beta.", "    ↪ gamma)" }
+  )
+end
+
+T["a word of code is only split when it does not fit a line"] = function()
+  eq(code_lines("abcdefghijklmnop", 18), { "abcdefghij", "  ↪ klmnop" })
+  eq(code_lines("if abcdefgh then", 18), { "if", "  ↪ abcdef", "  ↪ gh", "  ↪ then" })
+  eq(code_lines("a b" .. (" "):rep(20), 18), { "a b" })
+end
+
+T["the right border of wrapped code stays aligned and the mark is not copied"] = function()
+  local source = { "```", "one two three", "```" }
+  eq(screen(source, 18), {
+    "╭────────────╮",
+    "│ one two    │",
+    "│   ↪ three  │",
+    "╰────────────╯",
+  })
+  local result = render(source, 18)
+  eq(result.lines, { "", "one two", "three", "" })
+  eq(result.map, { 1, 2, 2, 3 })
+end
+
+T["tabs and double-width characters keep the code box aligned"] = function()
+  eq(screen({ "```", "a\tb", "\t漢字漢字漢字", "```" }, 18), {
+    "╭────────────╮",
+    "│ a   b      │",
+    "│     漢字漢 │",
+    "│      ↪ 字  │",
+    "│      ↪ 漢  │",
+    "│      ↪ 字  │",
+    "╰────────────╯",
+  })
+end
+
+T["code loses the indentation of its fence, list and quote, and nothing else"] = function()
+  eq(render({ "  ```", "  a", " b", "    c", "  ```" }).lines, { "", "a", "b", "  c", "" })
+  eq(render({ "- x", "", "      one", "        two", "", "      three", "y" }).lines, {
+    "• x",
+    "",
+    "  ",
+    "  one",
+    "    two",
+    "  ",
+    "  three",
+    "  ",
+    "",
+    "y",
+  })
+  eq(render({ "> ```", ">   a", ">", "> ```" }).lines, { "", "  a", "", "" })
+  eq(render({ ">     q", ">     r" }).lines, { "", "q", "r", "" })
+  eq(render({ "\tone", "\t\ttwo" }).lines, { "", "one", "    two", "" })
+  eq(
+    screen({ "- ```", "  a", "  ```" }, 12),
+    { "• ╭────╮", "  │ a  │", "  ╰────╯" }
+  )
+end
+
+--- The highlights that syntax colors add, by capture.
+local function syntax(source, width)
+  local found = {}
+  for group, texts in pairs(highlighted(render(source, width))) do
+    if group:sub(1, 1) == "@" then
+      found[group] = texts
+    end
+  end
+  return found
+end
+
+T["code has the syntax colors of its language, through lines that wrap"] = function()
+  -- the Lua parser comes with Neovim
+  local found = syntax({ "```lua", '\tlocal x = "one two"', "```" }, 22)
+  eq(found["@keyword.lua"], { "local" })
+  eq(found["@string.lua"], { '"one', 'two"' })
+  eq(found["@variable.lua"], { "x" })
+end
+
+T["colors go on across the lines of the code"] = function()
+  eq(syntax({ "> ```lua", "> --[[ a", "> b ]]", "> ```" })["@comment.lua"], { "--[[ a", "b ]]" })
+end
+
+T["code with no parser for its language shows without colors and without error"] = function()
+  for _, label in ipairs({ "nope", "c++", "../../lua", "", "{.lua}" }) do
+    local source = { "```" .. label, "local x", "```" }
+    eq(syntax(source), {})
+    eq(render(source).lines, { "", "local x", "" })
+  end
+end
+
+T["each code box keeps its code as in the Source, tabs and long lines whole"] = function()
+  local long = "\techo " .. ("x"):rep(30)
+  local result = render({ "a", "", "> - ```sh", ">   " .. long, ">", ">   y", ">   ```", "" }, 20)
+  eq(#result.blocks, 1)
+  local block = result.blocks[1]
+  eq(block.lines, { long, "", "y" })
+  eq({ block.first, block.last }, { 2, #result.lines - 1 })
+  eq(render({ "    a", "    \tb" }).blocks[1].lines, { "a", "\tb" })
+end
+
+T["code indented past the box starts with its text, not with an empty line"] = function()
+  local indented = (" "):rep(12) .. "x"
+  eq(code_lines(indented, 16), { "x" })
+  eq(render({ "```", indented, "```" }, 16).blocks[1].lines, { indented })
 end
 
 return T
