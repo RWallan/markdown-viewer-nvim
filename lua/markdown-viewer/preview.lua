@@ -1,6 +1,7 @@
 --- Preview: the window and read-only buffer that show the Rendering.
 local config = require("markdown-viewer.config")
 local highlights = require("markdown-viewer.highlights")
+local navigation = require("markdown-viewer.navigation")
 local position = require("markdown-viewer.position")
 local render = require("markdown-viewer.render")
 
@@ -90,6 +91,9 @@ end
 ---@field width? integer width of the last Rendering
 ---@field lines? string[] Source lines of the last Rendering
 ---@field map? integer[] line map of the last Rendering
+---@field links? MarkdownViewer.Link[] of the last Rendering
+---@field headings? MarkdownViewer.Heading[] of the last Rendering
+---@field show? fun(win: integer) makes the Markdown of a window the Source, at once
 
 ---@type table<integer, MarkdownViewer.Session> by Preview buffer
 local sessions = {}
@@ -120,6 +124,7 @@ local function draw(session)
   end
   local previous = session.lines
   session.width, session.lines, session.map = width, lines, rendering.map
+  session.links, session.headings = rendering.links, rendering.headings
 
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, rendering.lines)
@@ -341,15 +346,9 @@ local function follow(session)
   end
   attach()
 
-  --- Switches to the Markdown in the current window, if this tab shows the Preview.
-  local function retarget()
-    if not vim.api.nvim_buf_is_valid(buf) then
-      return
-    end
-    local win = vim.api.nvim_get_current_win()
-    if #windows_of(buf) == 0 or not can_be_source(win) then
-      return
-    end
+  --- Makes the Markdown in `win` the Source.
+  ---@param win integer
+  local function show(win)
     session.source_win = win
     local source = vim.api.nvim_win_get_buf(win)
     if source == session.source then
@@ -364,6 +363,18 @@ local function follow(session)
       vim.api.nvim_win_call(preview_win, function()
         vim.fn.winrestview({ topline = 1, lnum = 1, col = 0, leftcol = 0 })
       end)
+    end
+  end
+  session.show = show
+
+  --- Switches to the Markdown in the current window, if this tab shows the Preview.
+  local function retarget()
+    if not vim.api.nvim_buf_is_valid(buf) then
+      return
+    end
+    local win = vim.api.nvim_get_current_win()
+    if #windows_of(buf) > 0 and can_be_source(win) then
+      show(win)
     end
   end
 
@@ -421,6 +432,110 @@ local function follow(session)
   })
 end
 
+--- The window where the Source of a Preview is edited, or else any window to edit in.
+---@param session MarkdownViewer.Session
+---@return integer? win
+local function source_window(session)
+  local editing = editing_windows()
+  local on_source = showing(editing, session.source)
+  local last = session.source_win
+  return vim.list_contains(on_source, last) and last
+    or on_source[1]
+    or (vim.list_contains(editing, last) and last or editing[1])
+end
+
+---@param buf integer
+---@param path string
+local function is_file_of(buf, path)
+  local name = vim.api.nvim_buf_get_name(buf)
+  return name ~= "" and vim.uv.fs_realpath(name) == vim.uv.fs_realpath(path)
+end
+
+--- Opens a file in the Source window. The Preview shows it if it is Markdown.
+---@param session MarkdownViewer.Session
+---@param path string
+---@return boolean shown whether the Preview shows it
+local function edit_in_source(session, path)
+  local win = source_window(session)
+  if not win then
+    vim.notify("MarkdownViewer: there is no window to open the file in", vim.log.levels.WARN)
+    return false
+  end
+  -- editing the file already there would be refused with unsaved changes and 'hidden' off
+  if not is_file_of(vim.api.nvim_win_get_buf(win), path) then
+    local ok, err = pcall(vim.api.nvim_win_call, win, function()
+      vim.cmd.edit({ args = { path }, magic = { file = false, bar = false } })
+    end)
+    if not ok then
+      local reason = tostring(err):match("E%d+:[^\n]*") or tostring(err)
+      vim.notify("MarkdownViewer: " .. reason, vim.log.levels.WARN)
+      return false
+    end
+  end
+  if not can_be_source(win) then
+    return false
+  end
+  session.show(win)
+  return true
+end
+
+---@param session MarkdownViewer.Session
+local function follow_link(session)
+  local url = navigation.link_under_cursor(session.links)
+  if not url then
+    return
+  end
+  navigation.follow(url, {
+    name = vim.api.nvim_buf_is_valid(session.source) and vim.api.nvim_buf_get_name(session.source)
+      or "",
+    headings = function()
+      return session.headings
+    end,
+    edit = function(path)
+      return edit_in_source(session, path)
+    end,
+  })
+end
+
+--- Mappings inside the Preview, by the name they have in `keymaps`.
+---@type table<string, { desc: string, run: fun(session: MarkdownViewer.Session) }>
+local ACTIONS = {
+  close = {
+    desc = "Close the Preview",
+    run = function()
+      M.close()
+    end,
+  },
+  follow_link = { desc = "Follow the link under the cursor", run = follow_link },
+  next_heading = {
+    desc = "Go to the next heading",
+    run = function(session)
+      navigation.jump_heading(session.headings, vim.v.count1)
+    end,
+  },
+  previous_heading = {
+    desc = "Go to the previous heading",
+    run = function(session)
+      navigation.jump_heading(session.headings, -vim.v.count1)
+    end,
+  },
+}
+
+---@param buf integer
+local function set_keymaps(buf)
+  for name, action in pairs(ACTIONS) do
+    local keys = config.options.keymaps[name]
+    if type(keys) == "string" then
+      keys = { keys }
+    end
+    for _, key in ipairs(keys or {}) do
+      vim.keymap.set("n", key, function()
+        action.run(sessions[buf])
+      end, { buffer = buf, nowait = true, desc = action.desc })
+    end
+  end
+end
+
 ---@return integer buf
 local function create_buffer()
   local buf = vim.api.nvim_create_buf(false, true)
@@ -429,11 +544,7 @@ local function create_buffer()
   vim.bo[buf].undolevels = -1
   vim.bo[buf].filetype = "markdownviewer"
   vim.b[buf].markdown_viewer = true
-
-  local close = config.options.keymaps.close
-  if close then
-    vim.keymap.set("n", close, M.close, { buffer = buf, nowait = true, desc = "Close the Preview" })
-  end
+  set_keymaps(buf)
   return buf
 end
 
@@ -469,13 +580,7 @@ function M.toggle_focus()
     vim.api.nvim_set_current_win(preview_win)
     return
   end
-  local session = sessions[vim.api.nvim_win_get_buf(0)]
-  local editing = editing_windows()
-  local on_source = showing(editing, session.source)
-  local last = session.source_win
-  local target = vim.list_contains(on_source, last) and last
-    or on_source[1]
-    or (vim.list_contains(editing, last) and last or editing[1])
+  local target = source_window(sessions[vim.api.nvim_win_get_buf(0)])
   if target then
     vim.api.nvim_set_current_win(target)
   end

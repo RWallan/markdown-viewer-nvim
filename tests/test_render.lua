@@ -169,7 +169,6 @@ T["unformatted content shows as plain text, keeping its lines and indentation"] 
     "```",
     "| a | b |",
     "|---|---|",
-    "[ref]: https://example.dev",
   }
   eq(render(source, 24).lines, {
     "    one",
@@ -183,8 +182,6 @@ T["unformatted content shows as plain text, keeping its lines and indentation"] 
     "",
     "| a | b |",
     "|---|---|",
-    "[ref]:",
-    "https://example.dev",
   })
 end
 
@@ -301,6 +298,105 @@ end
 T["an empty quote line shows nothing of its own"] = function()
   eq(screen({ "> a", ">", "", "text" }), { "▎  a", "", "text" })
   eq(screen({ "- a", "  > " }), { "• a", "  ▎  " })
+end
+
+--- The text and destination of each link, in reading order.
+local function links(result)
+  return vim.tbl_map(function(link)
+    local text = result.lines[link.line + 1]:sub(link.start_col + 1, link.end_col)
+    return { text, link.url }
+  end, result.links)
+end
+
+T["inline and reference links show only their highlighted text"] = function()
+  local result = render({
+    "[a **b**](http://x.dev/p 'title') [c][Ref Name] [ref  name][] [Ref Name]",
+    "[d](<my file.md>) [e](u\\)&amp;) [no] [no][such]",
+    "",
+    "[ref name]: other.md#part",
+  }, 100)
+  eq(result.lines, { "a b c ref name Ref Name d e [no] [no][such]" })
+  eq(links(result), {
+    { "a b", "http://x.dev/p" },
+    { "c", "other.md#part" },
+    { "ref name", "other.md#part" },
+    { "Ref Name", "other.md#part" },
+    { "d", "my file.md" },
+    { "e", "u)&" },
+  })
+  eq(highlighted(result).Link, { "a b", "c", "ref name", "Ref Name", "d", "e" })
+  eq(highlighted(result).Bold, { "b" })
+end
+
+T["bare URLs and URLs between angle brackets are links"] = function()
+  local result = render({
+    "see http://a.dev/x_(y)?q=1. (https://b.dev/__init__.py) **www.c.dev**",
+    "<https://d.dev> <me@e.dev> [http://f.dev] xhttp://no.dev www.",
+  }, 200)
+  eq(links(result), {
+    { "http://a.dev/x_(y)?q=1", "http://a.dev/x_(y)?q=1" },
+    { "https://b.dev/__init__.py", "https://b.dev/__init__.py" },
+    { "www.c.dev", "www.c.dev" },
+    { "https://d.dev", "https://d.dev" },
+    { "me@e.dev", "mailto:me@e.dev" },
+    { "http://f.dev", "http://f.dev" },
+  })
+  eq(highlighted(result).Bold, { "www.c.dev" })
+end
+
+T["URLs inside code and HTML are not links"] = function()
+  local result = render({
+    "`http://a.dev` <a href='http://b.dev'>x</a>",
+    "",
+    "```",
+    "http://c.dev",
+    "```",
+    "",
+    "    http://d.dev",
+  }, 80)
+  eq(result.links, {})
+end
+
+T["a link broken in more than one line is one in each"] = function()
+  local result = render({ "- a [one two three](u.md)", "> http://abcdefgh.dev" }, 14)
+  eq(links(result), {
+    { "one", "u.md" },
+    { "two", "u.md" },
+    { "three", "u.md" },
+    { "http://", "http://abcdefgh.dev" },
+    { "abcdefg", "http://abcdefgh.dev" },
+    { "h.dev", "http://abcdefgh.dev" },
+  })
+end
+
+T["link reference definitions are hidden, but not footnotes"] = function()
+  local result = render({ "[a]", "", "[a]: u.md", "[^1]: note", "", "> [b]: v.md" }, 40)
+  eq(result.lines, { "a", "", "[^1]: note", "", "" })
+end
+
+T["headings have the anchor GitHub gives them"] = function()
+  local result = render({
+    "# Café Menu: the `<b>` and the *rest*!",
+    "## Again",
+    "> ## Again",
+    "## Again-1",
+    "## Again",
+    "Two <kbd>A</kbd> — [link](u)",
+    "---",
+  }, 80)
+  eq(
+    vim.tbl_map(function(heading)
+      return { result.lines[heading.line + 1], heading.slug }
+    end, result.headings),
+    {
+      { "Café Menu: the <b> and the rest!", "café-menu-the-b-and-the-rest" },
+      { "Again", "again" },
+      { "Again", "again-1" },
+      { "Again-1", "again-1-1" },
+      { "Again", "again-2" },
+      { "Two <kbd>A</kbd> — link", "two-a--link" },
+    }
+  )
 end
 
 return T

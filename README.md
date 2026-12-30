@@ -2,7 +2,7 @@
 
 A Neovim plugin to view Markdown files like the VS Code preview does, without leaving the editor.
 
-> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings, paragraphs, inline text, horizontal rules, lists and quotes; code blocks, links and tables still show as plain text.
+> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings, paragraphs, inline text, horizontal rules, lists, quotes and links; code blocks and tables still show as plain text.
 
 ## How it works
 
@@ -52,7 +52,15 @@ To check the installation, run `:checkhealth markdown-viewer`.
 
 `require("markdown-viewer").toggle_focus()` moves the cursor to the Preview and back to the window you were editing the Markdown in.
 
-Inside the Preview, `q` closes it.
+Inside the Preview:
+
+| Key | What it does |
+| --- | --- |
+| `Enter`, `gx` | Follows the link under the cursor |
+| `]]`, `[[` | Goes to the next and the previous heading |
+| `q` | Closes the Preview |
+
+Links show only their text. A web or mail address opens in the system (other schemes, like `file:`, are refused), a link to another file opens it in the window you edit in, and a link to a `#section` goes to its heading in the Preview.
 
 Lists show a bullet for each level, or their numbers; tasks show as `☑` and `☐`; quotes get a bar on the side. Front matter is hidden, and embedded HTML shows as dimmed text.
 
@@ -69,12 +77,16 @@ require("markdown-viewer").setup({
   position = "right", -- or "left"
   width = 0.5, -- below 1: fraction of the editing window; otherwise a number of columns
   keymaps = {
-    close = "q", -- `false` disables the mapping
+    -- a key, a list of keys, or `false` to disable the mapping
+    close = "q",
+    follow_link = { "<CR>", "gx" },
+    next_heading = "]]",
+    previous_heading = "[[",
   },
 })
 ```
 
-Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule`, `MarkdownViewerH2Rule`, `MarkdownViewerBold`, `MarkdownViewerItalic`, `MarkdownViewerStrikethrough`, `MarkdownViewerCode`, `MarkdownViewerHtml`, `MarkdownViewerRule`, `MarkdownViewerBorder`, `MarkdownViewerQuote`, `MarkdownViewerBullet`, `MarkdownViewerDone` and `MarkdownViewerTodo`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
+Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule`, `MarkdownViewerH2Rule`, `MarkdownViewerBold`, `MarkdownViewerItalic`, `MarkdownViewerStrikethrough`, `MarkdownViewerCode`, `MarkdownViewerHtml`, `MarkdownViewerRule`, `MarkdownViewerBorder`, `MarkdownViewerQuote`, `MarkdownViewerBullet`, `MarkdownViewerDone`, `MarkdownViewerTodo` and `MarkdownViewerLink`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
 
 ## Development
 
@@ -114,7 +126,11 @@ The plugin is pure Lua and uses the `markdown` and `markdown_inline` Tree-sitter
 
 ### Dependencies
 
-None is required. These will be optional, arriving with the features that use them:
+None is required. `:checkhealth markdown-viewer` shows which ones are found.
+
+Opening URLs uses the opener of your system, through `vim.ui.open`: `open` on macOS, `xdg-open` on Linux (package `xdg-utils`), `wslview` (package `wslu`) or `explorer.exe` on WSL, and `rundll32` on Windows. Without one, following a URL only shows a warning.
+
+The others will arrive with the features that use them:
 
 | Dependency | Used for | Without it |
 | --- | --- | --- |

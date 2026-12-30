@@ -16,8 +16,20 @@ local BAR = "▎  "
 ---@field col? integer byte where it goes; the start of the line by default
 ---@field chunks string[][] text and highlight group pairs, as in `virt_text`
 
+---@class MarkdownViewer.Link what a stretch of a Preview line leads to
+---@field line integer Preview line, 0-based
+---@field start_col integer in bytes
+---@field end_col integer in bytes
+---@field url string
+
+---@class MarkdownViewer.Heading
+---@field line integer first Preview line, 0-based
+---@field slug string anchor of the heading
+
 ---@class MarkdownViewer.Rendering
 ---@field lines string[]
+---@field links MarkdownViewer.Link[]
+---@field headings MarkdownViewer.Heading[]
 ---@field highlights MarkdownViewer.Highlight[]
 ---@field virtual MarkdownViewer.VirtualText[]
 ---@field map integer[] for each Preview line, the Source line it came from (1-based)
@@ -36,6 +48,7 @@ local BAR = "▎  "
 ---@field private content_width integer
 ---@field private containers MarkdownViewer.Container[]
 ---@field private pending MarkdownViewer.Highlight[] of the next line, relative to its content
+---@field private pending_links MarkdownViewer.Link[] the same, for links
 local Page = {}
 Page.__index = Page
 
@@ -72,6 +85,23 @@ function Page:highlight(start_col, end_col, group)
     self.pending,
     { line = #self.result.lines, start_col = start_col, end_col = end_col, group = group }
   )
+end
+
+--- Makes a link of a range of the content of the next line.
+---@param start_col integer
+---@param end_col integer
+---@param url string
+function Page:link(start_col, end_col, url)
+  table.insert(
+    self.pending_links,
+    { line = #self.result.lines, start_col = start_col, end_col = end_col, url = url }
+  )
+end
+
+--- The next line is the first one of a heading.
+---@param slug string
+function Page:heading(slug)
+  table.insert(self.result.headings, { line = #self.result.lines, slug = slug })
 end
 
 ---@class MarkdownViewer.Layout what goes before the content of a line
@@ -127,6 +157,18 @@ local function lay_out(containers, index)
   return layout
 end
 
+--- Moves ranges of the content to where it is in the line, and adds them to `out`.
+---@param pending (MarkdownViewer.Highlight|MarkdownViewer.Link)[] the page's own, not copied
+---@param offset integer
+---@param out (MarkdownViewer.Highlight|MarkdownViewer.Link)[]
+local function shift(pending, offset, out)
+  for _, range in ipairs(pending) do
+    range.start_col = range.start_col + offset
+    range.end_col = range.end_col + offset
+    table.insert(out, range)
+  end
+end
+
 ---@param content string
 ---@param row integer Source row, 0-based
 ---@param decoration? string[] virtual text before the content
@@ -154,12 +196,9 @@ function Page:emit(content, row, decoration)
       { line = index, start_col = #prefix, end_col = #line, group = "MarkdownViewerQuote" }
     )
   end
-  for _, highlight in ipairs(self.pending) do
-    highlight.start_col = highlight.start_col + #prefix
-    highlight.end_col = highlight.end_col + #prefix
-    table.insert(result.highlights, highlight)
-  end
-  self.pending = {}
+  shift(self.pending, #prefix, result.highlights)
+  shift(self.pending_links, #prefix, result.links)
+  self.pending, self.pending_links = {}, {}
 
   if line ~= "" or decoration or layout.quoted then
     local cols = vim.tbl_keys(layout.virtual)
@@ -191,10 +230,11 @@ end
 ---@return MarkdownViewer.Page
 function M.new(width)
   return setmetatable({
-    result = { lines = {}, highlights = {}, virtual = {}, map = {} },
+    result = { lines = {}, links = {}, headings = {}, highlights = {}, virtual = {}, map = {} },
     content_width = math.max(width - 2 * MARGIN, 1),
     containers = {},
     pending = {},
+    pending_links = {},
   }, Page)
 end
 

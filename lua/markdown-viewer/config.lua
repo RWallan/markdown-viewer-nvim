@@ -6,13 +6,23 @@ local M = {}
 ---@field keymaps MarkdownViewer.Keymaps mappings inside the Preview; `false` disables one
 
 ---@class MarkdownViewer.Keymaps
----@field close string|false
+---@field close MarkdownViewer.Keys
+---@field follow_link MarkdownViewer.Keys
+---@field next_heading MarkdownViewer.Keys
+---@field previous_heading MarkdownViewer.Keys
+
+---@alias MarkdownViewer.Keys string|string[]|false
 
 ---@type MarkdownViewer.Config
 local defaults = {
   position = "right",
   width = 0.5,
-  keymaps = { close = "q" },
+  keymaps = {
+    close = "q",
+    follow_link = { "<CR>", "gx" },
+    next_heading = "]]",
+    previous_heading = "[[",
+  },
 }
 
 ---@type MarkdownViewer.Config
@@ -27,9 +37,14 @@ function M.setup(options)
   vim.validate("width", merged.width, function(value)
     return type(value) == "number" and value > 0
   end, "a number greater than zero")
-  vim.validate("keymaps.close", merged.keymaps.close, function(value)
-    return value == false or (type(value) == "string" and value ~= "")
-  end, "a key or `false`")
+  local function is_key(value)
+    return type(value) == "string" and value ~= ""
+  end
+  for name in pairs(defaults.keymaps) do
+    vim.validate("keymaps." .. name, merged.keymaps[name], function(value)
+      return value == false or is_key(value) or (vim.islist(value) and vim.iter(value):all(is_key))
+    end, "a key, a list of keys or `false`")
+  end
   M.options = merged
 end
 
