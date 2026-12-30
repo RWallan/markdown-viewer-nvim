@@ -37,6 +37,7 @@ In `lua/markdown-viewer/`:
 
 - `render.lua`: the Rendering. Takes the Source lines and the width; returns lines, highlights, virtual text and the line map. Never touches windows or runs processes.
 - `page.lua`: writes the lines of a Rendering, with the margin and the indent and bars of lists and quotes.
+- `code.lua`: the box of code blocks and the syntax colors of the code.
 - `inline.lua`: removes the inline syntax of a block and says what to highlight. `entities.lua` is its generated table.
 - `wrap.lua`: wrapping by display width.
 - `links.lua`: bare URLs, heading anchors and what a destination is. `navigation.lua`: following links and jumping between headings in the Preview window.
