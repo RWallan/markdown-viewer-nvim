@@ -38,10 +38,28 @@ Inline <kbd>HTML</kbd>. Still being typed: **open, `open, ~~open and <span
 - [ ] Choose how the Preview looks
 - [ ] Write the spec
 
+### Nested blocks
+
+1. An item with two paragraphs.
+
+   The second one stays under the number, and wraps there when it is long enough.
+
+   > A quote inside an item, long enough to wrap and keep its bar on the next line.
+
+2. An item with a list inside a quote:
+   > - first
+   > - second
+
 ## Quote
 
 > Rendering happens inside Neovim, with no browser, so the look is limited to what the terminal allows.
 > This quote goes on in another line, with **emphasis** and `code`.
+>
+> - A list inside a quote
+> - With a task
+>   - [ ] one level down
+>
+> > And a quote inside the quote.
 
 ## Alerts
 
