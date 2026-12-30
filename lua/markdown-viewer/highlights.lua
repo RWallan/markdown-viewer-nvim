@@ -9,6 +9,11 @@ local LINKS = {
   Code = "@markup.raw.markdown_inline",
   Html = "Comment",
   Rule = "WinSeparator",
+  Border = "WinSeparator",
+  Quote = "@markup.quote",
+  Bullet = "@markup.list",
+  Done = "@markup.list.checked",
+  Todo = "@markup.list.unchecked",
 }
 
 ---@param name string

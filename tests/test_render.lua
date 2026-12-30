@@ -5,6 +5,24 @@ local function render(source, width)
   return require("markdown-viewer.render").render(source, width or 40)
 end
 
+--- What shows on screen: the virtual text put where it goes, without the margin.
+local function screen(source, width)
+  local result = render(source, width)
+  local lines = vim.deepcopy(result.lines)
+  for index = #result.virtual, 1, -1 do
+    local mark = result.virtual[index]
+    local text = table.concat(vim.tbl_map(function(chunk)
+      return chunk[1]
+    end, mark.chunks))
+    local col = mark.col or 0
+    local line = lines[mark.line + 1]
+    lines[mark.line + 1] = line:sub(1, col) .. text .. line:sub(col + 1)
+  end
+  return vim.tbl_map(function(line)
+    return (line:gsub("^  ", ""))
+  end, lines)
+end
+
 --- The text of each highlighted range, by group, in reading order.
 local function highlighted(result)
   local marks = vim.deepcopy(result.highlights)
@@ -141,8 +159,8 @@ end
 
 T["unformatted content shows as plain text, keeping its lines and indentation"] = function()
   local source = {
-    "- one",
-    "  - two three four five six",
+    "    one",
+    "      two three four five six",
     "",
     "",
     "```lua",
@@ -154,9 +172,9 @@ T["unformatted content shows as plain text, keeping its lines and indentation"] 
     "[ref]: https://example.dev",
   }
   eq(render(source, 24).lines, {
-    "- one",
-    "  - two three four",
-    "  five six",
+    "    one",
+    "      two three four",
+    "      five six",
     "",
     "```lua",
     "    local x = 1",
@@ -181,10 +199,108 @@ T["empty and incomplete Sources render without error"] = function()
   eq(render({ "#" }).lines, { "" })
   eq(render({ "```lua" }).lines, { "```lua" })
   eq(render({ "**open [link](" }).lines, { "**open [link](" })
-  eq(render({ "> " }).lines, { "> " })
+  eq(screen({ "> " }), { "▎  " })
+  eq(screen({ "-" }), { "•" })
   eq(render({ "漢" }, 1).lines, { "漢" })
   eq(render({ "a\\", "\\", "b" }).lines, { "a", "", "b" })
   eq(render({ "` `" }).lines, {})
+end
+
+T["list markers follow the level and wrapped lines keep the indent"] = function()
+  local result =
+    screen({ "- one two three", "  * four", "    + five six seven", "      - two" }, 16)
+  eq(result, {
+    "• one two",
+    "  three",
+    "  ◦ four",
+    "    ▪ five",
+    "      six",
+    "      seven",
+    "      ▪ two",
+  })
+end
+
+T["numbered lists count from their first number, aligned"] = function()
+  local result = render({ "9) a", "9) b c d", "9) e" }, 10)
+  eq(result.lines, { " 9. a", "10. b", "    c", "    d", "11. e" })
+  eq(result.map, { 1, 2, 2, 2, 3 })
+  eq(highlighted(result), { Bullet = { "9.", "10.", "11." } })
+end
+
+T["tasks show as boxes"] = function()
+  local result = render({ "- [x] done", "- [ ] to do", "- [X] too", "", "1. [ ] first" })
+  eq(result.lines, { "☑ done", "☐ to do", "☑ too", "", "1. ☐ first" })
+  eq(highlighted(result), { Done = { "☑", "☑" }, Todo = { "☐", "☐" }, Bullet = { "1." } })
+end
+
+T["quotes have a bar as virtual text in every line"] = function()
+  local result = render({ "> one two", "> **three**", "four", ">", "> > five" }, 16)
+  eq(result.lines, { "one two", "three", "four", "", "five" })
+  eq(result.map, { 1, 2, 3, 5, 5 })
+  eq(result.virtual[1], { line = 0, chunks = { { "  " }, { "▎  ", "MarkdownViewerBorder" } } })
+  eq(highlighted(result), {
+    Quote = { "one two", "three", "four", "five" },
+    Bold = { "three" },
+  })
+  eq(screen({ "> one two", ">", "> > five six" }, 16), {
+    "▎  one two",
+    "▎  ",
+    "▎  ▎  five",
+    "▎  ▎  six",
+  })
+end
+
+T["lists inside quotes and quotes inside lists"] = function()
+  eq(screen({ "> - a b c d e", ">   - f", "> - g" }, 14), {
+    "▎  • a b c",
+    "▎    d e",
+    "▎    ◦ f",
+    "▎  • g",
+  })
+  eq(screen({ "- a", "  > b c d e f", "  > g", "- h" }, 14), {
+    "• a",
+    "  ▎  b c d",
+    "  ▎  e f g",
+    "• h",
+  })
+  eq(screen({ "- > a" }), { "• ▎  a" })
+end
+
+T["items with several paragraphs and loose lists are spaced out"] = function()
+  local result = render({ "- a", "", "  b", "  c", "- d", "", "after" })
+  eq(result.lines, { "• a", "", "  b c", "", "• d", "", "after" })
+  eq(result.map, { 1, 3, 3, 5, 5, 7, 7 })
+  eq(render({ "> - a", ">", "> - b" }).lines, { "• a", "", "• b" })
+end
+
+T["any block fits inside a list or a quote, in the width left over"] = function()
+  eq(screen({ "- # A", "", "  ***", "", "  ```", "  x = 1", "  ```", "  <br>" }, 12), {
+    "• A",
+    "  ━━━━━━",
+    "",
+    "  ──────",
+    "",
+    "  ```",
+    "  x = 1",
+    "  ```",
+    "",
+    "  <br>",
+  })
+  eq(screen({ "> Ti", "> two", "> ---", ">", "> ```", "> abcdef ghijk", "> ```" }, 14), {
+    "▎  Ti two",
+    "▎  ───────",
+    "▎  ",
+    "▎  ```",
+    "▎  abcdef",
+    "▎  ghijk",
+    "▎  ```",
+  })
+  eq(screen({ "- a", "", "      code" }, 20), { "• a", "", "      code" })
+end
+
+T["an empty quote line shows nothing of its own"] = function()
+  eq(screen({ "> a", ">", "", "text" }), { "▎  a", "", "text" })
+  eq(screen({ "- a", "  > " }), { "• a", "  ▎  " })
 end
 
 return T

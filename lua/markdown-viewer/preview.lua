@@ -133,7 +133,7 @@ local function draw(session)
     })
   end
   for _, mark in ipairs(rendering.virtual) do
-    vim.api.nvim_buf_set_extmark(buf, namespace, mark.line, 0, {
+    vim.api.nvim_buf_set_extmark(buf, namespace, mark.line, mark.col or 0, {
       virt_text = mark.chunks,
       virt_text_pos = "inline",
       right_gravity = false,

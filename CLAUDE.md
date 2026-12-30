@@ -36,6 +36,7 @@ The binary variable is `NVIM_BIN` (`$NVIM` is already taken inside a Neovim term
 In `lua/markdown-viewer/`:
 
 - `render.lua`: the Rendering. Takes the Source lines and the width; returns lines, highlights, virtual text and the line map. Never touches windows or runs processes.
+- `page.lua`: writes the lines of a Rendering, with the margin and the indent and bars of lists and quotes.
 - `inline.lua`: removes the inline syntax of a block and says what to highlight. `entities.lua` is its generated table.
 - `wrap.lua`: wrapping by display width.
 - `preview.lua`: window, buffer, inner mappings, following changes, and applying what the Rendering returns.

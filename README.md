@@ -2,7 +2,7 @@
 
 A Neovim plugin to view Markdown files like the VS Code preview does, without leaving the editor.
 
-> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings, paragraphs, inline text and horizontal rules; lists, quotes, code blocks, links and tables still show as plain text.
+> **Status:** in development. The Preview opens, closes and updates as you type, with formatted headings, paragraphs, inline text, horizontal rules, lists and quotes; code blocks, links and tables still show as plain text.
 
 ## How it works
 
@@ -54,7 +54,7 @@ To check the installation, run `:checkhealth markdown-viewer`.
 
 Inside the Preview, `q` closes it.
 
-Front matter is hidden, and embedded HTML shows as dimmed text.
+Lists show a bullet for each level, or their numbers; tasks show as `☑` and `☐`; quotes get a bar on the side. Front matter is hidden, and embedded HTML shows as dimmed text.
 
 The Preview follows what you type, saved or not, and wraps the text again when its window is resized. The text at its top stays there.
 
@@ -74,7 +74,7 @@ require("markdown-viewer").setup({
 })
 ```
 
-Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule`, `MarkdownViewerH2Rule`, `MarkdownViewerBold`, `MarkdownViewerItalic`, `MarkdownViewerStrikethrough`, `MarkdownViewerCode`, `MarkdownViewerHtml` and `MarkdownViewerRule`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
+Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `MarkdownViewerH6`, `MarkdownViewerH1Rule`, `MarkdownViewerH2Rule`, `MarkdownViewerBold`, `MarkdownViewerItalic`, `MarkdownViewerStrikethrough`, `MarkdownViewerCode`, `MarkdownViewerHtml`, `MarkdownViewerRule`, `MarkdownViewerBorder`, `MarkdownViewerQuote`, `MarkdownViewerBullet`, `MarkdownViewerDone` and `MarkdownViewerTodo`. To change them, redefine the group with `vim.api.nvim_set_hl`. Since `:colorscheme` clears highlights, do it in a `ColorScheme` autocmd if you switch themes while editing.
 
 ## Development
 
