@@ -31,11 +31,6 @@ jobs:
       LUALS_VERSION: 3.15.0
     steps:
       - uses: actions/checkout@v4
-      - uses: rhysd/action-setup-vim@v1
-        with:
-          neovim: true
-          # pinned: a new release must not break the typecheck on its own
-          version: v0.13.0
       - name: Install stylua and lua-language-server
         run: |
           mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/luals"

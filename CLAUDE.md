@@ -10,6 +10,8 @@ Everything that lands in the repository or on GitHub is written in English. See 
 
 The first version is being built one ticket at a time. Scope and behaviour are in the spec, issue #1.
 
+One ticket, one branch (`feat/<issue>-<slug>`), one pull request. Dependent tickets stack.
+
 ## Commands
 
 ```sh
@@ -18,12 +20,13 @@ make test FILE=tests/test_render.lua   # one file
 make test FILTER="double%-width"       # one test, by Lua pattern on its name
 make lint                              # stylua --check
 make format                            # stylua
-make typecheck                         # lua-language-server --check
+make typecheck                         # lua-language-server --check, with the types CI uses
 make check                             # lint, typecheck and test
 make render WIDTH=90                   # print the Rendering of tests/fixtures/example.md (no colors)
 make render FILE=README.md             # same, for any file
 make preview FILE=README.md            # open it with the Preview, in a clean Neovim
 make bench                             # time the Rendering of 1,000 lines (goal of the spec: 50 ms)
+make bench BASE=main                   # the same, next to the code of another revision
 ```
 
 The binary variable is `NVIM_BIN` (`$NVIM` is already taken inside a Neovim terminal).

@@ -1,8 +1,11 @@
 NVIM_BIN ?= nvim
 MINI_TEST_REF ?= v0.19.0
+# the typecheck takes its types from this release, whatever Neovim is installed
+NVIM_TYPES_REF ?= v0.13.0
+NVIM_TYPES = deps/nvim-runtime-$(NVIM_TYPES_REF)
 TOWNCRIER = uvx --from 'towncrier>=25.8.0,<26.0.0' towncrier
 RUN = $(NVIM_BIN) --headless --noplugin -u scripts/minimal_init.lua
-LUALS_CHECK = VIMRUNTIME="$$($(NVIM_BIN) --clean --headless -c 'lua io.write(vim.env.VIMRUNTIME)' -c q)" \
+LUALS_CHECK = VIMRUNTIME="$(CURDIR)/$(NVIM_TYPES)" \
 	lua-language-server --check . --checklevel=Warning
 
 .PHONY: deps test lint format typecheck check render preview bench changelog changelog-draft
@@ -11,6 +14,15 @@ deps: deps/mini.test
 
 deps/mini.test:
 	git clone --depth 1 --branch $(MINI_TEST_REF) https://github.com/nvim-mini/mini.test $@
+
+# only the runtime, which is the same on every system; moved into place once complete
+$(NVIM_TYPES):
+	rm -rf $@.tmp && mkdir -p $@.tmp
+	curl -fsSL -o $@.tmp/nvim.tar.gz \
+		https://github.com/neovim/neovim/releases/download/$(NVIM_TYPES_REF)/nvim-linux-x86_64.tar.gz
+	tar -xzf $@.tmp/nvim.tar.gz -C $@.tmp --strip-components=4 nvim-linux-x86_64/share/nvim/runtime
+	rm $@.tmp/nvim.tar.gz
+	mv $@.tmp $@
 
 # make test
 # make test FILE=tests/test_render.lua
@@ -25,7 +37,7 @@ format:
 	stylua .
 
 # outside a terminal, the progress bar and the colors are left out
-typecheck: deps
+typecheck: deps $(NVIM_TYPES)
 	@if [ -t 1 ]; then $(LUALS_CHECK); else \
 		out="$$($(LUALS_CHECK) 2>&1)"; status=$$?; \
 		printf '%s\n' "$$out" | tr '\r' '\n' | sed "s/$$(printf '\033')\[[0-9;]*m//g" \
@@ -47,8 +59,9 @@ preview:
 		"$(or $(FILE),tests/fixtures/example.md)" -c MarkdownViewer
 
 # make bench LIMIT=50
+# make bench BASE=main    # also time the lua/ of that revision, on the same documents
 bench:
-	@LIMIT="$(LIMIT)" $(NVIM_BIN) --clean -l scripts/bench.lua
+	@LIMIT="$(LIMIT)" BASE="$(BASE)" $(NVIM_BIN) --clean -l scripts/bench.lua
 
 # print what the next release would add to CHANGELOG.md
 changelog-draft:
