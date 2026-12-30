@@ -59,8 +59,9 @@ preview:
 		"$(or $(FILE),tests/fixtures/example.md)" -c MarkdownViewer
 
 # make bench LIMIT=50
+# make bench BASE=main    # also time the lua/ of that revision, on the same documents
 bench:
-	@LIMIT="$(LIMIT)" $(NVIM_BIN) --clean -l scripts/bench.lua
+	@LIMIT="$(LIMIT)" BASE="$(BASE)" $(NVIM_BIN) --clean -l scripts/bench.lua
 
 # print what the next release would add to CHANGELOG.md
 changelog-draft:

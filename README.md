@@ -88,6 +88,7 @@ make check      # everything
 make render     # print the Rendering of tests/fixtures/example.md
 make preview    # open it in a clean Neovim, with the Preview
 make bench      # time the Rendering of 1,000 lines
+make bench BASE=main           # the same, next to the code of another revision
 make changelog-draft           # print the unreleased changes
 make changelog VERSION=0.1.0   # move them to CHANGELOG.md
 ```

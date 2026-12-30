@@ -24,6 +24,7 @@ make render WIDTH=90                   # print the Rendering of tests/fixtures/e
 make render FILE=README.md             # same, for any file
 make preview FILE=README.md            # open it with the Preview, in a clean Neovim
 make bench                             # time the Rendering of 1,000 lines (goal of the spec: 50 ms)
+make bench BASE=main                   # the same, next to the code of another revision
 ```
 
 The binary variable is `NVIM_BIN` (`$NVIM` is already taken inside a Neovim terminal).
