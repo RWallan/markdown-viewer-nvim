@@ -18,7 +18,7 @@ make test FILE=tests/test_render.lua   # one file
 make test FILTER="double%-width"       # one test, by Lua pattern on its name
 make lint                              # stylua --check
 make format                            # stylua
-make typecheck                         # lua-language-server --check
+make typecheck                         # lua-language-server --check, with the types CI uses
 make check                             # lint, typecheck and test
 make render WIDTH=90                   # print the Rendering of tests/fixtures/example.md (no colors)
 make render FILE=README.md             # same, for any file

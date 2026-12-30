@@ -78,7 +78,7 @@ Colors come from your colorscheme, through the groups `MarkdownViewerH1` to `Mar
 
 ## Development
 
-You need `stylua` and `lua-language-server`, plus [`uv`](https://docs.astral.sh/uv/) to run `towncrier` for the changelog. `mini.test` is downloaded to `deps/` on the first run.
+You need `stylua` and `lua-language-server`, plus [`uv`](https://docs.astral.sh/uv/) to run `towncrier` for the changelog. `mini.test` and the Neovim runtime that the typecheck reads are downloaded to `deps/` on the first run, with `git` and `curl`.
 
 ```sh
 make test       # tests
