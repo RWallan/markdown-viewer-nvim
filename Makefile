@@ -5,7 +5,7 @@ RUN = $(NVIM_BIN) --headless --noplugin -u scripts/minimal_init.lua
 LUALS_CHECK = VIMRUNTIME="$$($(NVIM_BIN) --clean --headless -c 'lua io.write(vim.env.VIMRUNTIME)' -c q)" \
 	lua-language-server --check . --checklevel=Warning
 
-.PHONY: deps test lint format typecheck check render changelog changelog-draft
+.PHONY: deps test lint format typecheck check render preview bench changelog changelog-draft
 
 deps: deps/mini.test
 
@@ -39,6 +39,16 @@ check: lint typecheck test
 # make render FILE=README.md
 render:
 	@FILE="$(FILE)" WIDTH="$(WIDTH)" $(NVIM_BIN) --clean -l scripts/render.lua
+
+# open a file in a Neovim with only this plugin, the Preview beside it
+# make preview FILE=README.md
+preview:
+	@$(NVIM_BIN) --clean --cmd 'lua vim.opt.runtimepath:prepend(vim.uv.cwd())' \
+		"$(or $(FILE),tests/fixtures/example.md)" -c MarkdownViewer
+
+# make bench LIMIT=50
+bench:
+	@LIMIT="$(LIMIT)" $(NVIM_BIN) --clean -l scripts/bench.lua
 
 # print what the next release would add to CHANGELOG.md
 changelog-draft:

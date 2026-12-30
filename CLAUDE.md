@@ -22,6 +22,8 @@ make typecheck                         # lua-language-server --check
 make check                             # lint, typecheck and test
 make render WIDTH=90                   # print the Rendering of tests/fixtures/example.md (no colors)
 make render FILE=README.md             # same, for any file
+make preview FILE=README.md            # open it with the Preview, in a clean Neovim
+make bench                             # time the Rendering of 1,000 lines (goal of the spec: 50 ms)
 ```
 
 The binary variable is `NVIM_BIN` (`$NVIM` is already taken inside a Neovim terminal).
@@ -40,6 +42,8 @@ In `lua/markdown-viewer/`:
 - `health.lua`: `:checkhealth`.
 
 Tests sit at two seams: the Rendering (`tests/test_render.lua`, most of them) and the plugin in a child Neovim (`tests/test_plugin.lua`).
+
+A feature that changes what the Preview shows adds its cases to `tests/fixtures/example.md`.
 
 ## Design decisions
 

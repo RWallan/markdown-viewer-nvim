@@ -22,6 +22,7 @@ jobs:
           neovim: true
           version: ${{ matrix.neovim }}
       - run: make test
+      - run: make bench
 
   lint:
     runs-on: ubuntu-latest
