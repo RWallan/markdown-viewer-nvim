@@ -10,6 +10,8 @@ Everything that lands in the repository or on GitHub is written in English. See 
 
 The first version is being built one ticket at a time. Scope and behaviour are in the spec, issue #1.
 
+One ticket, one branch (`feat/<issue>-<slug>`), one pull request. Dependent tickets stack.
+
 ## Commands
 
 ```sh
