@@ -1,6 +1,7 @@
 --- Rendering: turns the Source text into the Preview content.
 --- It never touches windows or runs processes.
 local inline = require("markdown-viewer.inline")
+local links = require("markdown-viewer.links")
 local pages = require("markdown-viewer.page")
 local wrap = require("markdown-viewer.wrap")
 
@@ -33,6 +34,8 @@ local TASKS = {
 ---@field prefixes table<integer, integer> by Source row, the bytes taken by lists and quotes
 ---@field page MarkdownViewer.Page
 ---@field depth integer lists the block is in
+---@field definitions table<string, string> destination of each reference label
+---@field slugs table<string, true> anchors already taken
 
 --- Blocks of a node, in order. Sections are traversed.
 ---@param node TSNode
@@ -110,12 +113,13 @@ end
 
 --- Running text starting at Source row `row`, formatted and wrapped to the width left.
 ---@param context MarkdownViewer.Context
----@param content string[]
+---@param visible string as `inline.format` returns it
+---@param spans MarkdownViewer.Span[]
 ---@param row integer
 ---@param group? string of the whole text
-local function emit_text(context, content, row, group)
+local function emit_formatted(context, visible, spans, row, group)
   local page = context.page
-  local visible, spans = inline.format(table.concat(content, "\n"))
+  spans = vim.list_slice(spans)
   table.sort(spans, function(left, right)
     return left.start_col < right.start_col
   end)
@@ -138,6 +142,9 @@ local function emit_text(context, content, row, group)
     end
     if start_col then
       page:highlight(start_col, end_col, span.group)
+      if span.url then
+        page:link(start_col, end_col, span.url)
+      end
     end
   end
 
@@ -159,6 +166,41 @@ local function emit_text(context, content, row, group)
     end
     page:emit(line.text, row + line.row)
   end
+end
+
+---@param context MarkdownViewer.Context
+---@param content string[]
+---@param row integer
+local function emit_text(context, content, row)
+  local visible, spans = inline.format(table.concat(content, "\n"), context.definitions)
+  emit_formatted(context, visible, spans, row)
+end
+
+--- What a heading shows, without the HTML tags, which its anchor leaves out.
+---@param visible string
+---@param spans MarkdownViewer.Span[]
+local function anchor_text(visible, spans)
+  local tags = vim.tbl_filter(function(span)
+    return span.group == "MarkdownViewerHtml"
+  end, spans)
+  table.sort(tags, function(left, right)
+    return left.start_col > right.start_col
+  end)
+  for _, tag in ipairs(tags) do
+    visible = visible:sub(1, tag.start_col) .. visible:sub(tag.end_col + 1)
+  end
+  return (visible:gsub("\r?\n", " "))
+end
+
+--- Footnotes look like reference definitions, but show as the text they are.
+---@param context MarkdownViewer.Context
+---@param node TSNode
+local function is_hidden(context, node)
+  if node:type() == "link_reference_definition" then
+    local row, col = node:start()
+    return not stripped(context, row, col):match("^%s*%[%^")
+  end
+  return HIDDEN[node:type()]
 end
 
 --- Content without formatting of its own: the lines as they are.
@@ -186,10 +228,10 @@ local emit_block
 ---@param tight boolean whether no blank line goes between them
 local function emit_children(context, node, tight)
   local written = #context.page.result.lines
-  for index, child in ipairs(collect_blocks(node, {})) do
+  for _, child in ipairs(collect_blocks(node, {})) do
     local first, last = row_range(context, child)
-    if last >= first and not HIDDEN[child:type()] then
-      if index > 1 and not tight then
+    if last >= first and not is_hidden(context, child) then
+      if #context.page.result.lines > written and not tight then
         context.page:separate(first, heading_level(child))
       end
       emit_block(context, child)
@@ -320,7 +362,9 @@ local function emit_heading(context, node)
     -- closing sequence: `## Title ##`
     lines = { (vim.trim(lines[1]):gsub("^#+$", ""):gsub("%s+#+$", "")) }
   end
-  emit_text(context, lines, row, group)
+  local visible, spans = inline.format(table.concat(lines, "\n"), context.definitions)
+  context.page:heading(links.unique(links.slug(anchor_text(visible, spans)), context.slugs))
+  emit_formatted(context, visible, spans, row, group)
   if RULES[level] then
     local rule = RULES[level]:rep(context.page:width())
     context.page:emit("", first, { rule, group .. "Rule" })
@@ -356,6 +400,28 @@ local function find_prefixes(root, text)
   return prefixes
 end
 
+--- Fills in the destination of each reference label defined anywhere in the Source.
+---@param context MarkdownViewer.Context
+---@param root TSNode
+---@param text string
+local function find_definitions(context, root, text)
+  local query = vim.treesitter.query.parse(
+    "markdown",
+    "(link_reference_definition (link_label) @label (link_destination) @destination)"
+  )
+  for _, match in query:iter_matches(root, text) do
+    local found = {}
+    for id, nodes in pairs(match) do
+      found[query.captures[id]] = vim.treesitter.get_node_text(nodes[1], text)
+    end
+    local label = links.label(found.label:sub(2, -2))
+    -- the first definition of a label wins
+    if not vim.startswith(label, "^") then
+      context.definitions[label] = context.definitions[label] or inline.unescape(found.destination)
+    end
+  end
+end
+
 ---@param source string[] Source lines
 ---@param width integer width available in the Preview, margin included
 ---@return MarkdownViewer.Rendering
@@ -365,7 +431,15 @@ function M.render(source, width)
   local root = vim.treesitter.get_string_parser(text, "markdown"):parse()[1]:root()
   local page = pages.new(width)
   ---@type MarkdownViewer.Context
-  local context = { source = source, prefixes = find_prefixes(root, text), page = page, depth = 0 }
+  local context = {
+    source = source,
+    prefixes = find_prefixes(root, text),
+    page = page,
+    depth = 0,
+    definitions = {},
+    slugs = {},
+  }
+  find_definitions(context, root, text)
 
   local next_row = 0
 
@@ -382,7 +456,7 @@ function M.render(source, width)
   for _, node in ipairs(collect_blocks(root, {})) do
     local first, last = row_range(context, node)
     first = math.max(first, next_row)
-    if HIDDEN[node:type()] then
+    if is_hidden(context, node) then
       next_row = last + 1
     elseif last >= first then
       emit_uncovered(first)

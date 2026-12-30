@@ -14,6 +14,7 @@ local LINKS = {
   Bullet = "@markup.list",
   Done = "@markup.list.checked",
   Todo = "@markup.list.unchecked",
+  Link = "@markup.link.label",
 }
 
 ---@param name string

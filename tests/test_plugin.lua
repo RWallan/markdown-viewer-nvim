@@ -703,4 +703,170 @@ T["closing the Preview with an update pending raises no error"] = function()
   eq(filetypes(), { "markdown" })
 end
 
+--- A directory with the files, and the first one opened with its Preview, which has the focus.
+--- `vim.ui.open` and `vim.notify` are recorded instead of run.
+local function browse(files)
+  local dir = child.lua(
+    [[
+      local files = ...
+      local dir = vim.fn.tempname()
+      vim.fn.mkdir(dir .. "/sub", "p")
+      for _, file in ipairs(files) do
+        vim.fn.writefile(file[2], dir .. "/" .. file[1])
+      end
+      _G.opened, _G.notified = {}, {}
+      vim.ui.open = function(url)
+        table.insert(opened, url)
+      end
+      vim.notify = function(message)
+        table.insert(notified, message)
+      end
+      vim.cmd.edit(dir .. "/" .. files[1][1])
+      return dir
+    ]],
+    { files }
+  )
+  child.cmd("MarkdownViewer | wincmd l")
+  return dir
+end
+
+--- Puts the cursor on the first occurrence of `text` in the Preview.
+local function cursor_on(text)
+  child.fn.search("\\V" .. text, "cw")
+end
+
+local function cursor_line()
+  return child.api.nvim_get_current_line()
+end
+
+T["Enter and gx open a URL in the browser"] = function()
+  browse({ { "a.md", { "[one](http://a.dev) and www.b.dev" } } })
+  cursor_on("one")
+  child.type_keys("<CR>")
+  cursor_on("www")
+  child.type_keys("gx")
+  eq(child.lua_get("opened"), { "http://a.dev", "http://www.b.dev" })
+end
+
+T["a link to another Markdown opens it in the Source window"] = function()
+  local dir = browse({
+    { "a.md", { "[other](sub/b%20c.md#the-end)" } },
+    { "sub/b c.md", { "# B", "", "text", "", "## The end", "", "[back](../a.md)" } },
+  })
+  cursor_on("other")
+  child.type_keys("<CR>")
+  local wins = windows()
+  eq(filetypes(), { "markdown", "markdownviewer" })
+  eq(wins[1].lines[1], "# B")
+  eq(wins[2].current, true)
+  eq(cursor_line(), "The end")
+  eq(child.fn.fnamemodify(child.fn.bufname(child.fn.winbufnr(1)), ":p"), dir .. "/sub/b c.md")
+
+  cursor_on("back")
+  child.type_keys("<CR>")
+  eq(windows()[2].lines, { "other" })
+end
+
+T["a link to a section goes to its heading in the Preview"] = function()
+  local lines = { "[go](#caf%C3%A9-1) [or](#Café)", "" }
+  for _ = 1, 30 do
+    vim.list_extend(lines, { "text", "" })
+  end
+  vim.list_extend(lines, { "## Café", "", "## Café" })
+  browse({ { "a.md", lines } })
+
+  cursor_on("go")
+  child.type_keys("<CR>")
+  eq(cursor_line(), "Café")
+  -- the last line is the rule under the H2
+  eq(child.fn.line("."), child.fn.line("$") - 1)
+  child.type_keys("<C-o>")
+  eq(child.fn.line("."), 1)
+  cursor_on("or")
+  child.type_keys("<CR>")
+  eq(child.fn.line("."), child.fn.line("$") - 5)
+end
+
+T["a destination that does not exist gets a warning"] = function()
+  browse({ { "a.md", { "[file](no.md) [section](#no) [empty]() plain" } } })
+  for _, text in ipairs({ "file", "section", "empty", "plain" }) do
+    cursor_on(text)
+    child.type_keys("<CR>")
+  end
+  local notified = child.lua_get("notified")
+  eq(#notified, 3)
+  eq(notified[1]:find("no.md", 1, true) ~= nil, true)
+  eq(notified[2]:find("#no", 1, true) ~= nil, true)
+  eq(child.v.errmsg, "")
+end
+
+T["a link to the file being edited keeps its unsaved changes"] = function()
+  browse({ { "a.md", { "[self](a.md#two)", "", "## Two" } } })
+  child.lua([[vim.o.hidden = false]])
+  child.lua([[vim.api.nvim_buf_set_lines(vim.fn.winbufnr(1), -1, -1, false, { "more" })]])
+  cursor_on("self")
+  child.type_keys("<CR>")
+  eq(cursor_line(), "Two")
+  eq(child.lua_get("notified"), {})
+end
+
+T["an anchor in a file that is not Markdown is left alone"] = function()
+  browse({ { "a.md", { "[code](b.lua#two)", "", "## Two" } }, { "b.lua", { "return 1" } } })
+  cursor_on("code")
+  child.type_keys("<CR>")
+  eq(child.fn.line("."), 1)
+  eq(windows()[1].lines, { "return 1" })
+  eq(child.lua_get("notified"), {})
+end
+
+T["only web and mail addresses and regular files are opened"] = function()
+  browse({
+    { "a.md", { "[a](file:///etc/passwd) [b](javascript:x) [c](sub) [d](mailto:a@b.dev)" } },
+  })
+  for _, text in ipairs({ "a", "b", "c", "d" }) do
+    cursor_on(text)
+    child.type_keys("<CR>")
+  end
+  eq(child.lua_get("opened"), { "mailto:a@b.dev" })
+  eq(#child.lua_get("notified"), 3)
+  eq(filetypes(), { "markdown", "markdownviewer" })
+  eq(windows()[1].lines[1]:sub(1, 3), "[a]")
+end
+
+T["]] and [[ go to the next and the previous heading"] = function()
+  browse({ { "a.md", { "# One", "", "text", "", "## Two", "", "text", "", "### Three" } } })
+  child.type_keys("]]")
+  eq(cursor_line(), "Two")
+  child.type_keys("]]")
+  eq(cursor_line(), "Three")
+  child.type_keys("]]")
+  eq(cursor_line(), "Three")
+  child.type_keys("2[[")
+  eq(cursor_line(), "One")
+end
+
+T["the mappings of the Preview have descriptions and can be changed"] = function()
+  local function description(key)
+    return child.lua_get(([[vim.fn.maparg(%q, "n", false, true).desc]]):format(key))
+  end
+  markdown()
+  child.cmd("MarkdownViewer | wincmd l")
+  for _, key in ipairs({ "<CR>", "gx", "]]", "[[" }) do
+    eq(type(description(key)), "string")
+  end
+  child.cmd("MarkdownViewer close")
+
+  child.lua([[
+    require("markdown-viewer").setup({
+      keymaps = { follow_link = "o", next_heading = { "n", "]h" }, previous_heading = false },
+    })
+  ]])
+  child.cmd("MarkdownViewer | wincmd l")
+  eq(description("o"), "Follow the link under the cursor")
+  eq(description("]h"), "Go to the next heading")
+  eq(description("n"), "Go to the next heading")
+  eq(description("<CR>"), vim.NIL)
+  eq(description("[["), vim.NIL)
+end
+
 return T

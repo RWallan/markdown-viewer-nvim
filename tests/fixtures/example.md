@@ -78,6 +78,12 @@ Inline <kbd>HTML</kbd>. Still being typed: **open, `open, ~~open and <span
 > [!CAUTION]
 > Risks or negative consequences of an action.
 
+## Links
+
+An [inline link](https://neovim.io), a [reference one][neovim], a bare URL https://neovim.io/doc and one between angle brackets <https://neovim.io>. To [another file](../../README.md), to [a section](#nested-blocks) and to [nowhere](missing.md). Code stays code: `https://neovim.io`.
+
+[neovim]: https://neovim.io
+
 ## Code
 
 ```lua

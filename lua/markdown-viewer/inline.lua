@@ -1,4 +1,6 @@
 --- Inline syntax: turns the text of a block into what the reader sees.
+local links = require("markdown-viewer.links")
+
 local M = {}
 
 local STYLES = {
@@ -15,6 +17,7 @@ local HIDDEN = { emphasis_delimiter = true, code_span_delimiter = true }
 ---@field start_col integer byte offset in the text, 0-based
 ---@field end_col integer exclusive
 ---@field group string
+---@field url? string destination, when it is a link
 
 ---@class MarkdownViewer.Edit what replaces a range of the text
 ---@field start_col integer
@@ -81,16 +84,113 @@ local VERBATIM = {
   latex_block = true,
 }
 
+--- Text of a destination as it is meant: without "<>", escapes or references.
+---@param value string
+local function unescape(value)
+  value = value:match("^<(.*)>$") or value
+  return (
+    value:gsub("\\(%p)", "%1"):gsub("&#?%w+;", function(reference)
+      if reference:sub(2, 2) == "#" then
+        return REPLACEMENTS.numeric_character_reference(reference)
+      end
+      return require("markdown-viewer.entities")[reference:sub(2, -2)]
+    end)
+  )
+end
+
+M.unescape = unescape
+
+---@class MarkdownViewer.Found what the walk over the inline tree collects
+---@field edits MarkdownViewer.Edit[]
+---@field spans MarkdownViewer.Span[]
+---@field literal { start_col: integer, end_col: integer }[] ranges where no bare URL is looked for
+---@field definitions table<string, string> destination of each reference label
+
+---@param node TSNode
+---@param kind string
+---@return TSNode?
+local function child_of(node, kind)
+  for child in node:iter_children() do
+    if child:type() == kind then
+      return child
+    end
+  end
+end
+
+--- Where a link node leads; `nil` when it is not a link after all.
 ---@param node TSNode
 ---@param text string
----@param edits MarkdownViewer.Edit[]
----@param spans MarkdownViewer.Span[]
-local function visit(node, text, edits, spans)
+---@param definitions table<string, string>
+---@return string? url
+local function destination_of(node, text, definitions)
+  local function inner(child)
+    local start_col, end_col = byte_range(child)
+    return text:sub(start_col + 1, end_col)
+  end
+
+  if node:type() == "inline_link" then
+    local destination = child_of(node, "link_destination")
+    return destination and unescape(inner(destination)) or ""
+  end
+  local label = child_of(node, "link_label")
+  if label then
+    return definitions[links.label(inner(label):sub(2, -2))]
+  end
+  local content = child_of(node, "link_text")
+  return content and definitions[links.label(inner(content))]
+end
+
+local LINKS = {
+  inline_link = true,
+  full_reference_link = true,
+  collapsed_reference_link = true,
+  shortcut_link = true,
+}
+
+--- What goes before the address of each kind of link between "<>".
+local AUTOLINKS = { uri_autolink = "", email_autolink = "mailto:" }
+
+---@param node TSNode
+---@param text string
+---@param found MarkdownViewer.Found
+local function visit(node, text, found)
+  local edits, spans = found.edits, found.spans
+
+  local function hide(start_col, end_col)
+    edits[#edits + 1] = { start_col = start_col, end_col = end_col, value = "" }
+  end
+
+  local function add_link(start_col, end_col, url)
+    spans[#spans + 1] =
+      { start_col = start_col, end_col = end_col, group = "MarkdownViewerLink", url = url }
+  end
+
   for child in node:iter_children() do
     local kind = child:type()
     local start_col, end_col = byte_range(child)
+    local url = LINKS[kind] and destination_of(child, text, found.definitions)
+    if VERBATIM[kind] or kind == "code_span" or kind == "image" or url then
+      found.literal[#found.literal + 1] = { start_col = start_col, end_col = end_col }
+    end
+
     if HIDDEN[kind] then
-      edits[#edits + 1] = { start_col = start_col, end_col = end_col, value = "" }
+      hide(start_col, end_col)
+    elseif url then
+      -- only the text of the link stays
+      local content = child_of(child, "link_text")
+      if content then
+        local first, last = byte_range(content)
+        hide(start_col, first)
+        hide(last, end_col)
+        add_link(first, last, url)
+        visit(content, text, found)
+      else
+        hide(start_col, end_col)
+      end
+    elseif AUTOLINKS[kind] then
+      hide(start_col, start_col + 1)
+      hide(end_col - 1, end_col)
+      add_link(start_col + 1, end_col - 1, AUTOLINKS[kind] .. text:sub(start_col + 2, end_col - 1))
     elseif REPLACEMENTS[kind] then
       local value = REPLACEMENTS[kind](text:sub(start_col + 1, end_col))
       if value then
@@ -109,7 +209,7 @@ local function visit(node, text, edits, spans)
         strip_code(child, text, edits)
       end
       if not VERBATIM[kind] then
-        visit(child, text, edits, spans)
+        visit(child, text, found)
       end
     end
   end
@@ -159,26 +259,72 @@ local function apply(text, edits, spans)
   end
 
   local moved = vim.tbl_map(function(span)
-    return { start_col = move(span.start_col), end_col = move(span.end_col), group = span.group }
+    return {
+      start_col = move(span.start_col),
+      end_col = move(span.end_col),
+      group = span.group,
+      url = span.url,
+    }
   end, spans)
   return table.concat(pieces), moved
+end
+
+--- Makes links of the bare URLs, which keep their characters as they are.
+---@param text string
+---@param found MarkdownViewer.Found
+local function add_bare_urls(text, found)
+  local function overlaps(url)
+    for _, range in ipairs(found.literal) do
+      if url.start_col < range.end_col and range.start_col < url.end_col then
+        return true
+      end
+    end
+    return false
+  end
+
+  for _, url in ipairs(links.find_urls(text)) do
+    if not overlaps(url) then
+      local function outside(range)
+        return range.start_col < url.start_col or range.end_col > url.end_col
+      end
+      -- `__init__` in an address is not emphasis
+      found.edits = vim.tbl_filter(outside, found.edits)
+      found.spans = vim.tbl_filter(outside, found.spans)
+      table.insert(found.spans, {
+        start_col = url.start_col,
+        end_col = url.end_col,
+        group = "MarkdownViewerLink",
+        url = text:sub(url.start_col + 1, url.end_col),
+      })
+    end
+  end
+end
+
+--- Whether there may be something to remove or highlight. Parsing costs time on every change.
+---@param text string
+local function has_syntax(text)
+  return text:find("[*_~`\\&<%[]")
+    or text:find("  \n", 1, true)
+    or text:find("://", 1, true)
+    or text:find("[Ww][Ww][Ww]%.")
 end
 
 --- Removes the inline syntax from the text of a block, whose lines are joined with "\n".
 --- The result keeps those line ends, and has "\r\n" where the line break is a forced one.
 ---@param text string
+---@param definitions? table<string, string> destination of each reference label
 ---@return string visible
 ---@return MarkdownViewer.Span[] spans of `visible`
-function M.format(text)
-  -- parsing costs time on every change: most text has nothing to remove or highlight
-  if not (text:find("[*_~`\\&<]") or text:find("  \n", 1, true)) then
+function M.format(text, definitions)
+  if not has_syntax(text) then
     return text, {}
   end
   local root = vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]:root()
-  ---@type MarkdownViewer.Edit[], MarkdownViewer.Span[]
-  local edits, spans = {}, {}
-  visit(root, text, edits, spans)
-  return apply(text, edits, spans)
+  ---@type MarkdownViewer.Found
+  local found = { edits = {}, spans = {}, literal = {}, definitions = definitions or {} }
+  visit(root, text, found)
+  add_bare_urls(text, found)
+  return apply(text, found.edits, found.spans)
 end
 
 return M

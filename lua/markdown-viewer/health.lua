@@ -1,6 +1,9 @@
 --- `:checkhealth markdown-viewer`
 local M = {}
 
+--- The programs `vim.ui.open` uses, one for each system.
+local OPENERS = { "open", "xdg-open", "wslview", "explorer.exe", "lemonade", "rundll32" }
+
 function M.check()
   vim.health.start("markdown-viewer")
 
@@ -18,6 +21,21 @@ function M.check()
     else
       vim.health.error("Tree-sitter parser `" .. lang .. "` missing: " .. tostring(err))
     end
+  end
+
+  local opener
+  for _, program in ipairs(OPENERS) do
+    if vim.fn.executable(program) == 1 then
+      opener = program
+      break
+    end
+  end
+  if opener then
+    vim.health.ok("`" .. opener .. "` opens the links to URLs")
+  else
+    vim.health.warn("no program to open URLs: links to them only warn", {
+      "install one of: " .. table.concat(OPENERS, ", "),
+    })
   end
 end
 

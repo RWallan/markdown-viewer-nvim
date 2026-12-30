@@ -39,6 +39,7 @@ In `lua/markdown-viewer/`:
 - `page.lua`: writes the lines of a Rendering, with the margin and the indent and bars of lists and quotes.
 - `inline.lua`: removes the inline syntax of a block and says what to highlight. `entities.lua` is its generated table.
 - `wrap.lua`: wrapping by display width.
+- `links.lua`: bare URLs, heading anchors and what a destination is. `navigation.lua`: following links and jumping between headings in the Preview window.
 - `preview.lua`: window, buffer, inner mappings, following changes, and applying what the Rendering returns.
 - `position.lua`: keeps the reading position across Renderings, using the line map.
 - `highlights.lua`: the `MarkdownViewer*` groups.
