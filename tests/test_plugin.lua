@@ -206,6 +206,10 @@ T["checkhealth reports the Neovim version and the parsers"] = function()
     MiniTest.expect.no_equality(report:find(expected, 1, true), nil)
   end
   eq(report:find("ERROR"), nil)
+  -- the parsers that only add syntax colors are listed apart, as optional
+  local optional = report:match("Optional parsers[^\n]*\n?[^\n]*")
+  MiniTest.expect.no_equality(optional:find("lua", 1, true), nil)
+  eq(optional:find("markdown", 1, true), nil)
 end
 
 T["typing updates the Preview, unsaved, shortly after the last key"] = function()
@@ -851,7 +855,7 @@ T["the mappings of the Preview have descriptions and can be changed"] = function
   end
   markdown()
   child.cmd("MarkdownViewer | wincmd l")
-  for _, key in ipairs({ "<CR>", "gx", "]]", "[[" }) do
+  for _, key in ipairs({ "<CR>", "gx", "]]", "[[", "yc" }) do
     eq(type(description(key)), "string")
   end
   child.cmd("MarkdownViewer close")
@@ -867,6 +871,31 @@ T["the mappings of the Preview have descriptions and can be changed"] = function
   eq(description("n"), "Go to the next heading")
   eq(description("<CR>"), vim.NIL)
   eq(description("[["), vim.NIL)
+end
+
+T["yc copies the code block under the cursor as it is in the Source"] = function()
+  local long = "\tprint('" .. ("long "):rep(20) .. "')"
+  browse({ { "a.md", { "text", "", "```lua", long, "return", "```" } } })
+  child.fn.setreg('"', "")
+  cursor_on("return")
+  child.type_keys("yc")
+  eq(child.fn.getreg('"'), long .. "\nreturn\n")
+  eq(child.fn.getregtype('"'), "V")
+
+  -- the border is part of the block, and a register can be named
+  child.fn.search("return", "cw")
+  child.type_keys("j", '"ayc')
+  eq(child.fn.getreg("a"), long .. "\nreturn\n")
+  eq(child.lua_get("notified"), {})
+end
+
+T["yc outside of a code block only warns"] = function()
+  browse({ { "a.md", { "text", "", "```", "code", "```" } } })
+  child.fn.setreg('"', "before")
+  cursor_on("text")
+  child.type_keys("yc")
+  eq(child.fn.getreg('"'), "before")
+  eq(child.lua_get("notified"), { "MarkdownViewer: there is no code block under the cursor" })
 end
 
 return T

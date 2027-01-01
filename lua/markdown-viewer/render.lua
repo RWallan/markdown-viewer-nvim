@@ -1,5 +1,6 @@
 --- Rendering: turns the Source text into the Preview content.
 --- It never touches windows or runs processes.
+local code = require("markdown-viewer.code")
 local inline = require("markdown-viewer.inline")
 local links = require("markdown-viewer.links")
 local pages = require("markdown-viewer.page")
@@ -36,6 +37,7 @@ local TASKS = {
 ---@field depth integer lists the block is in
 ---@field definitions table<string, string> destination of each reference label
 ---@field slugs table<string, true> anchors already taken
+---@field languages MarkdownViewer.Languages
 
 --- Blocks of a node, in order. Sections are traversed.
 ---@param node TSNode
@@ -101,12 +103,7 @@ local function node_lines(context, node)
   local _, col = node:start()
   local lines = {}
   for row = first, last do
-    local start = row == first and col or nil
-    -- in indented code, what the parser skips includes the indentation of the code
-    if node:type() == "indented_code_block" then
-      start = math.min(col, context.prefixes[row] or 0)
-    end
-    lines[#lines + 1] = stripped(context, row, start)
+    lines[#lines + 1] = stripped(context, row, row == first and col or nil)
   end
   return lines, first
 end
@@ -311,15 +308,106 @@ local function markers_of(context, items)
   return markers
 end
 
+--- What is around the lines of a code block: the quotes, and the columns that the list item
+--- takes inside the innermost one.
+---@param context MarkdownViewer.Context
+---@param node TSNode
+---@return integer quotes
+---@return integer columns
+local function around_code(context, node)
+  local quotes, item = 0, nil
+  local parent = node:parent()
+  while parent do
+    if parent:type() == "block_quote" then
+      quotes = quotes + 1
+    elseif parent:type() == "list_item" and quotes == 0 then
+      item = item or parent
+    end
+    parent = parent:parent()
+  end
+  if not item then
+    return quotes, 0
+  end
+  local row, _, _, marker_end = assert(item:child(0)):range()
+  return quotes, code.column(context.source[row + 1], quotes, marker_end)
+end
+
+---@param context MarkdownViewer.Context
+---@param node TSNode
+local function emit_fenced_code(context, node)
+  local first, last = row_range(context, node)
+  local _, col = node:start()
+  local quotes = around_code(context, node)
+  -- an indented fence takes as much indentation out of the code
+  local opening = context.source[first + 1]
+  local indent = code.column(opening, quotes, opening:find("[^ \t]", col + 1) - 1)
+  local label, closing = "", nil
+  for child in node:iter_children() do
+    if child:type() == "info_string" then
+      local language = child:named_child(0)
+      if language then
+        local row, from, _, to = language:range()
+        label = context.source[row + 1]:sub(from + 1, to)
+      end
+    elseif child:type() == "fenced_code_block_delimiter" and child:start() > first then
+      closing = child:start()
+    end
+  end
+
+  if not closing then
+    -- the blank lines at the end are code too
+    local end_row, end_col = node:end_()
+    if end_col <= (context.prefixes[end_row] or 0) then
+      end_row = end_row - 1
+    end
+    last = math.min(end_row, #context.source - 1)
+  end
+
+  local lines = {}
+  for row = first + 1, closing and closing - 1 or last do
+    lines[#lines + 1] = code.dedent(context.source[row + 1], quotes, indent)
+  end
+  code.draw(context.page, {
+    label = label,
+    lines = lines,
+    row = first,
+    code_row = first + 1,
+    last_row = closing or last,
+  }, context.languages)
+end
+
+---@param context MarkdownViewer.Context
+---@param node TSNode
+local function emit_indented_code(context, node)
+  local first, last = row_range(context, node)
+  local _, col = node:start()
+  local quotes, columns = around_code(context, node)
+  local lines = {}
+  for row = first, last do
+    -- four columns make it a code block; its first line may have a list marker before it
+    local marker = row == first and col or 0
+    lines[#lines + 1] = code.dedent(context.source[row + 1], quotes, columns + 4, marker)
+  end
+  code.draw(context.page, {
+    label = "",
+    lines = lines,
+    row = first,
+    code_row = first,
+    last_row = last,
+  }, context.languages)
+end
+
 ---@type table<string, fun(context: MarkdownViewer.Context, node: TSNode)>
 local BLOCKS = {
+  fenced_code_block = emit_fenced_code,
+  indented_code_block = emit_indented_code,
   paragraph = function(context, node)
     local lines, row = node_lines(context, node)
     emit_text(context, lines, row)
   end,
   thematic_break = function(context, node)
     local rule = ("─"):rep(context.page:width())
-    context.page:emit("", (node:range()), { rule, "MarkdownViewerRule" })
+    context.page:emit("", (node:range()), { { rule, "MarkdownViewerRule" } })
   end,
   html_block = function(context, node)
     local lines, row = node_lines(context, node)
@@ -367,7 +455,7 @@ local function emit_heading(context, node)
   emit_formatted(context, visible, spans, row, group)
   if RULES[level] then
     local rule = RULES[level]:rep(context.page:width())
-    context.page:emit("", first, { rule, group .. "Rule" })
+    context.page:emit("", first, { { rule, group .. "Rule" } })
   end
 end
 
@@ -438,6 +526,7 @@ function M.render(source, width)
     depth = 0,
     definitions = {},
     slugs = {},
+    languages = {},
   }
   find_definitions(context, root, text)
 
