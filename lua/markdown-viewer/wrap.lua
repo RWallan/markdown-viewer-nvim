@@ -88,18 +88,30 @@ function M.words(text, width)
   return lines
 end
 
+--- The column after `char` at column `col`, tabs going to the next stop.
+---@param col integer
+---@param char string one byte of indentation or syntax
+---@return integer
+function M.advance(col, char)
+  return char == "\t" and col + TABSTOP - col % TABSTOP or col + 1
+end
+
 --- The line with spaces up to the next tab stop in the place of each tab.
 ---@param line string
----@return string
+---@return string expanded
+---@return integer[] sizes spaces that took the place of each tab
 function M.expand_tabs(line)
-  local out = ""
+  local pieces, sizes, used = {}, {}, 0
   for index, piece in ipairs(vim.split(line, "\t", { plain = true })) do
     if index > 1 then
-      out = out .. (" "):rep(TABSTOP - width_of(out) % TABSTOP)
+      local size = TABSTOP - used % TABSTOP
+      sizes[#sizes + 1], used = size, used + size
+      pieces[#pieces + 1] = (" "):rep(size)
     end
-    out = out .. piece
+    pieces[#pieces + 1] = piece
+    used = used + width_of(piece)
   end
-  return out
+  return table.concat(pieces), sizes
 end
 
 --- Characters of code a line may be broken after.

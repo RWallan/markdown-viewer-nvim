@@ -189,7 +189,7 @@ end
 T["empty and incomplete Sources render without error"] = function()
   eq(render({ "" }).lines, {})
   eq(render({ "#" }).lines, { "" })
-  eq(screen({ "```" }, 8), { "╭──╮", "╰──╯" })
+  eq(screen({ "```" }, 8), { "╭──────╮", "╰──────╯" })
   eq(render({ "**open [link](" }).lines, { "**open [link](" })
   eq(screen({ "> " }), { "▎  " })
   eq(screen({ "-" }), { "•" })
@@ -489,8 +489,8 @@ T["code loses the indentation of its fence, list and quote, and nothing else"] =
   eq(render({ ">     q", ">     r" }).lines, { "", "q", "r", "" })
   eq(render({ "\tone", "\t\ttwo" }).lines, { "", "one", "    two", "" })
   eq(
-    screen({ "- ```", "  a", "  ```" }, 12),
-    { "• ╭────╮", "  │ a  │", "  ╰────╯" }
+    screen({ "- ```", "  a", "  ```" }, 14),
+    { "• ╭──────╮", "  │ a    │", "  ╰──────╯" }
   )
 end
 
@@ -539,6 +539,43 @@ T["code indented past the box starts with its text, not with an empty line"] = f
   local indented = (" "):rep(12) .. "x"
   eq(code_lines(indented, 16), { "x" })
   eq(render({ "```", indented, "```" }, 16).blocks[1].lines, { indented })
+end
+
+T["a tab that also indents the list or quote of the code keeps its other columns"] = function()
+  local function code(source)
+    return render(source).blocks[1].lines
+  end
+  eq(code({ "- a", "", "  ```", "\tx", "\t\ty", "  ```" }), { "  x", "  \ty" })
+  eq(code({ "> ```", ">\tx", "> ```" }), { "  x" })
+  eq(code({ "- a", "", "\t\tx", "\t\ty" }), { "  x", "  y" })
+  eq(code({ ">\t\tx" }), { "  x" })
+  eq(code({ "> - ```", ">   >>> a", ">   >b", ">   ```" }), { ">>> a", ">b" })
+  eq(code({ "> > ```", ">>  x", "> > ```" }), { " x" })
+  eq(code({ "-     x", "      y" }), { "x", "y" })
+  eq(code({ "- > ```", "  >   x", "  > ```" }), { "  x" })
+end
+
+T["a fence not closed yet keeps the blank lines at its end"] = function()
+  eq(render({ "```", "a", "", "" }).blocks[1].lines, { "a", "", "" })
+  eq(render({ "> ```", "> a", ">", "", "text" }).blocks[1].lines, { "a", "" })
+end
+
+T["a very narrow code box stays aligned with double-width characters"] = function()
+  eq(screen({ "```lua", "漢字a", "```" }, 8), {
+    "╭─ lua ╮",
+    "│ 漢字 │",
+    "│ ↪ a  │",
+    "╰──────╯",
+  })
+end
+
+T["a very long line of code with tabs renders quickly"] = function()
+  local source = { "```lua", "local t = {" .. ("\t1, 'a',"):rep(2000) .. "}", "```" }
+  local start = vim.uv.hrtime()
+  local found = syntax(source, 80)
+  -- far above what it takes, so that a slow machine does not fail
+  eq((vim.uv.hrtime() - start) / 1e6 < 1000, true)
+  eq(#found["@number.lua"], 2000)
 end
 
 return T
