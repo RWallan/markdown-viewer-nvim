@@ -569,6 +569,13 @@ T["a very narrow code box stays aligned with double-width characters"] = functio
   })
 end
 
+T["code parsed once keeps its colors and new code gets its own"] = function()
+  local source = { "```lua", "local x", "```" }
+  eq(syntax(source), syntax(source))
+  eq(syntax({ "```lua", "return x", "```" })["@keyword.return.lua"], { "return" })
+  eq(syntax({ "```vim", "local x", "```" })["@keyword.lua"], nil)
+end
+
 T["a very long line of code with tabs renders quickly"] = function()
   local source = { "```lua", "local t = {" .. ("\t1, 'a',"):rep(2000) .. "}", "```" }
   local start = vim.uv.hrtime()

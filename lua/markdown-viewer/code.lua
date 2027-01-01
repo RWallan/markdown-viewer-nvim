@@ -8,6 +8,8 @@ local BORDER = "MarkdownViewerBorder"
 local SIDES = 4
 --- Columns a box always has inside: the mark and a double-width character.
 local MIN_INNER = 4
+--- Bytes of code whose colors are kept before starting over.
+local CACHE_BYTES = 1000000
 --- Starts a line that goes on from the one above.
 local MARK = "↪ "
 
@@ -169,6 +171,26 @@ local function capture(lines, lang)
   return colors
 end
 
+--- Colors of code already parsed, so that typing elsewhere does not parse it again.
+---@type table<string, MarkdownViewer.Color[][]> by language and code
+local parsed, parsed_bytes = {}, 0
+
+--- `capture`, once for the same code.
+---@param lines string[]
+---@param lang string
+---@return MarkdownViewer.Color[][]
+local function capture_once(lines, lang)
+  local key = lang .. "\n" .. table.concat(lines, "\n")
+  if not parsed[key] then
+    local colors = capture(lines, lang)
+    if parsed_bytes > CACHE_BYTES then
+      parsed, parsed_bytes = {}, 0
+    end
+    parsed[key], parsed_bytes = colors, parsed_bytes + #key
+  end
+  return parsed[key]
+end
+
 --- Syntax colors of each line of the code, none when there is no parser for its language.
 ---@param code MarkdownViewer.Code
 ---@param languages MarkdownViewer.Languages
@@ -181,7 +203,7 @@ local function syntax_colors(code, languages)
       lang = language_of(code.label) or false
       languages[code.label] = lang
     end
-    return lang and capture(code.lines, lang)
+    return lang and capture_once(code.lines, lang)
   end)
   return ok and colors or {}
 end
